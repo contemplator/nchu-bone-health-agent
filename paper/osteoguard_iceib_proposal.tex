@@ -1,0 +1,428 @@
+% ============================================================================
+% OsteoGuard AI Agent: 5-Page IEEE Conference Paper (ICEIB Format)
+% Template: Standard IEEEtran Conference (https://www.iceib.asia/)
+% Structure: Compliant with Final Project Proposal Requirements & 2020 A-Z SOP
+% Compile with: pdflatex (Overleaf / TeX Live) — single self-contained file
+% ============================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+% --- Core Packages ---
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+% --- Algorithm / Pseudocode ---
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}
+\algrenewcommand\algorithmicensure{\textbf{Output:}}
+
+% --- Native Vector Diagrams (TikZ) ---
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc}
+
+% --- Safe Circled Numbers for Modules (1)-(8) (Works in TikZ, captions, bookmarks) ---
+\DeclareRobustCommand*\circled[1]{\textcircled{\raisebox{-0.8pt}{\scriptsize\bfseries #1}}}
+
+% --- Tight Float & Caption Spacing for Exact 5-Page ICEIB Layout ---
+\setlength{\textfloatsep}{5pt plus 1.0pt minus 1.5pt}
+\setlength{\floatsep}{4pt plus 1.0pt minus 1.5pt}
+\setlength{\intextsep}{4pt plus 1.0pt minus 1.5pt}
+\setlength{\dbltextfloatsep}{5pt plus 1.0pt minus 1.5pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{1pt}
+
+\begin{document}
+
+\title{OsteoGuard AI Agent: Evidence-Grounded Domain Agent for Osteoporosis History Classification and Bone Health Management}
+
+\author{
+\IEEEauthorblockN{Leo Lin\textsuperscript{1} and Research Team\textsuperscript{1}}
+\IEEEauthorblockA{\textsuperscript{1}\textit{Department of Computer Science / Information Management}, \textit{National Chung Hsing University}, Taichung, Taiwan\\
+Email: contemplation8213@gmail.com}
+}
+
+\maketitle
+
+% ============================================================================
+% ABSTRACT (A-F Story: Attention Getter -> But -> Cure -> Development ->
+%           Experiments -> Expected Findings; no equations or citations)
+% ============================================================================
+\begin{abstract}
+Rapid population aging in Taiwan heightens the need for structured bone health management, with adults aged 65 and older reaching 19.9\% of the population by October 2025 per Ministry of the Interior statistics. Orthopedic, neurosurgical, and case-management teams must integrate dual-energy X-ray absorptiometry (DXA) reports, histories, reimbursement criteria, medication timelines, and patient education. However, clinical records remain fragmented, while standalone classifiers and unconstrained chatbots mishandle regulatory versioning, missing fields, and clinician sign-off. Moreover, DXA diagnosis, self-reported osteoporosis history, and future fracture or surgical fixation outcomes are distinct tasks that must not be merged into one risk score. We propose OsteoGuard AI Agent, an evidence-grounded clinical decision support prototype. Offline, we link National Health and Nutrition Examination Survey (NHANES) 2017--March 2020 demographic, anthropometric, femoral DXA, and questionnaire tables to compare Logistic Regression, Random Forest, and XGBoost predicting self-reported osteoporosis history (OSQ060) with SHAP attribution. Online, a constrained planner routes queries across deterministic tools for DXA rules, versioned Taiwan National Health Insurance (NHI) Section 5.6 checks, calendar-month scheduling, procedure checklists, and cited education/SOAP drafts. Auditing 4,593 femoral DXA records yields 3,530 valid participants (380 positive, 3,150 negative). Planned evaluation uses a stratified 80/20 split with internal five-fold cross-validation (primary metric: precision-recall AUC) and 24 synthetic cases comparing agent routing against fixed workflows and retrieval-free large language model (LLM) baselines. Expected proposal outcomes include reproducible benchmarks, decoupled panels, versioned citations, and human-in-the-loop export gating; clinical time savings, claim approval, and care outcomes remain outside current claims pending field validation.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Domain AI Agent, Osteoporosis Management, NHANES, Explainable ML (SHAP), Versioned RAG, Clinical Decision Support.
+\end{IEEEkeywords}
+
+% ============================================================================
+% SECTION I: INTRODUCTION (A-F / G-L Structure)
+% ============================================================================
+\section{Introduction}
+
+\subsection{Attention Getter and Background}
+Taiwan's aging society intensifies demands on musculoskeletal care: residents aged 65 and older reached 19.9\% of the population by late October 2025 \cite{b10}. Osteoporosis care spans bone mineral density (BMD) assessment, treatment follow-up, fall prevention, and education \cite{b14}. Publicly available National Health and Nutrition Examination Survey (NHANES) 2017--March 2020 femoral dual-energy X-ray absorptiometry (DXA) and questionnaire data for adults aged 50 and older enable reproducible tabular analysis \cite{b4,b7}, while the International Society for Clinical Densitometry (ISCD) 2023 positions explicitly separate BMD diagnostic classification from fracture risk \cite{b5}. These sources establish demographic and methodological context rather than empirical under-diagnosis rates in Taiwanese surgical settings; workflow pain points below are therefore treated as explicit design hypotheses.
+
+Target users are orthopedic surgeons, neurosurgeons, and osteoporosis case managers; patients view educational cards only after clinician review. Offline NHANES modeling serves strictly as a research reference without Taiwanese external validation, and online synthetic inputs never feed back into training.
+
+\subsection{Problem Statement and Existing Limitations}
+Table~\ref{tab:problem_scope} maps five operational pain-point hypotheses to prototype deliverables and explicit non-claims. Existing solutions exhibit complementary gaps:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textit{Fixed Rule Engines:} Accurate for thresholds, eligibility logic, and calendar math, yet brittle for multi-intent natural language queries without orchestration; they remain core building blocks.
+  \item \textit{Standalone Tabular ML:} Estimates associations between features $X$ and a fixed label $Y$ (\texttt{OSQ060}), but cannot infer imaging lesions, future fractures, or screw failure. Whether nonlinear ensembles beat Logistic Regression must be verified on identical splits.
+  \item \textit{Unconstrained LLMs \& Naive RAG:} Useful for synthesis, yet vulnerable to citation drift, numeric hallucination, and stale rules \cite{b1,b8,b15}; missing sources and version conflicts must surface as visible failure states.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Operational Pain-Point Hypotheses, Scope, and Non-Claims}
+\label{tab:problem_scope}
+\renewcommand{\arraystretch}{1.0}
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}p{1.65cm}X X@{}}
+\toprule
+\textbf{Pain-Point} & \textbf{Prototype Deliverable} & \textbf{Explicit Non-Claim} \\
+\midrule
+Fragmented records & Missing-field flags, notes, review to-dos & Detecting occult fractures/tumors or reducing miss rates \\
+NHI 5.6 rules & Versioned checks, clauses, missing lists & Guaranteeing approval or preventing clawbacks \\
+SOAP \& education & Cited plain cards, dental/SOAP drafts & Proving adherence, trust, or time savings \\
+Follow-up gaps & Confirmed-order calendar timeline & Proving lower attrition or referral gains \\
+Perioperative review & Procedure-specific guideline checklists & Personal screw-loosening risk or surgery deferral \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Innovation, Contributions, and Paper Organization}
+Rather than an isolated model or free-form chatbot, \textbf{OsteoGuard AI Agent} enforces \textit{task separation} and a \textit{whitelisted toolset}: a planner decomposes queries, prompts for missing inputs, and invokes deterministic tools for locked-model inference, ISCD DXA rules, versioned NHI 5.6 checks, calendar scheduling, and surgical checklists, gated by an automated verifier and mandatory clinician sign-off. Our expected contributions are: (1) a leakage-free NHANES linkage/audit pipeline ($n=3{,}530$); (2) fair LR/RF/XGBoost comparisons with feature ablations and scoped SHAP attributions for \texttt{OSQ060}; (3) a constrained domain agent with JSON contracts, versioned RAG, decoupled panels (\texttt{O1}--\texttt{O4}), and human sign-off; and (4) a frozen 24-case synthetic acceptance suite. Section~II reviews related work; Section~III presents deep research; Section~IV details the proposed scheme; Section~V specifies experiments; and Section~VI concludes.
+
+% ============================================================================
+% SECTION II: RELATED WORK (1/2 AI Tech + 1/2 Domain Know-how + Summary Table)
+% ============================================================================
+\section{Related Work}
+
+\subsection{AI Technology}
+Tabular modeling and interpretability foundations include XGBoost \cite{b3} for scalable tree boosting and SHAP \cite{b2} for unified additive attribution, neither of which proves superiority or causality on \texttt{OSQ060}. Closely related, Huang et al. \cite{b12} benchmarked LR, SVM, XGBoost, and CatBoost with SHAP on NHANES 2005--2020 ($n=13{,}133$) for low-BMD screening; because their target is low BMD rather than \texttt{OSQ060} across a different period, their metrics cannot transfer directly. For interactive grounding, RAG \cite{b15} decouples generation from corpora, ReAct \cite{b8} interleaves reasoning and tool calls, and MedAgentBench \cite{b1} (300 virtual EHR tasks) establishes that clinical agents must be judged by end-to-end task completion and error traces rather than fluency.
+
+\subsection{Domain Know-How}
+CDC NHANES manuals define femoral ROIs, scan quality flags (\texttt{DXAFMRST}, \texttt{DXXFMBCC}), and \texttt{OSQ060} semantics \cite{b4,b7}. ISCD 2023 restricts central DXA diagnosis to valid lumbar spine, total hip, and femoral neck T-scores in postmenopausal women and men aged $\ge 50$ \cite{b5}. AAOMS 2022 emphasizes individualized MRONJ risk communication rather than fixed drug-holiday schedules \cite{b6}. Sequential therapy after denosumab follows Endocrine Society guidance \cite{b11}; CNS 2021 motivates preoperative spine bone checklists without personal screw-failure probabilities \cite{b13}; BHOF 2022 informs monitoring and education verification \cite{b14}; and Taiwan NHIA Drug Reimbursement Provisions Section 5.6 (\texttt{5.6.1}--\texttt{5.6.3}) govern local coverage separately from international guidelines \cite{b9}.
+
+\begin{table*}[t]
+\centering
+\caption{Article Summary Table Covering AI Technologies (Top 4) and Domain Know-How (Bottom 4)}
+\label{tab:related_work}
+\renewcommand{\arraystretch}{0.98}
+\scriptsize
+\begin{tabularx}{\textwidth}{@{}p{1.85cm}p{0.58cm}p{2.05cm}p{1.9cm}p{1.9cm}p{1.9cm}p{2.35cm}X@{}}
+\toprule
+\textbf{Ref.} & \textbf{Year} & \textbf{Problem} & \textbf{AI Method} & \textbf{Domain Knowledge} & \textbf{Dataset} & \textbf{Findings} & \textbf{Limitation (Our Scope)} \\
+\midrule
+Jiang et al. (MedAgentBench) \cite{b1} & 2025 & Static QA misses interactive EHR tasks & Tool-using LLM agent eval & EHR workflows \& FHIR calls & Virtual EHR (300 tasks, 100 pts) & End-to-end agent benchmark & Simulated EHR; no Taiwanese clinical proof \\
+Lundberg \& Lee (SHAP) \cite{b2} & 2017 & Explaining local ML predictions & Additive attribution (SHAP) & General (non-osteoporosis) & Methodological benchmarks & Unified local/global attribution & Explains score, not causality or validity \\
+Chen \& Guestrin (XGBoost) \cite{b3} & 2016 & Scalable gradient tree boosting & Regularized tree boosting & General (non-medical) & Tabular ML benchmarks & Scalable high-accuracy boosting & Does not guarantee beating LR/RF on \texttt{OSQ060} \\
+Huang et al. \cite{b12} & 2025 & Low-BMD screening via anthropometry & LR, SVM, XGB, CatBoost+SHAP & DXA low-BMD classification & NHANES 2005--2020 ($n=13{,}133$) & Feasible screening with SHAP & Target is low BMD, not \texttt{OSQ060}; diff. cycle \\
+\midrule
+CDC \texttt{P\_DXXFEM} \cite{b4} & 2021 & Femoral DXA specs \& quality codes & None (official data manual) & BMD/BMC/Area \& flags & NHANES 2017--Mar 2020 & Defines valid ROIs \& exclusions & Cross-sectional; no surgical/fracture outcomes \\
+ISCD Positions \cite{b5} & 2023 & Standardized DXA diagnosis & None (clinical consensus) & Valid sites, pop., T/Z-scores & Consensus evidence review & Separates BMD diag. vs. risk & Research ROIs excluded from diagnosis rules \\
+Ruggiero et al. (AAOMS) \cite{b6} & 2022 & MRONJ risk \& dental care & None (position paper) & Antiresorptive \& oral surgery & Literature synthesis & Individualized risk guidance & No blanket drug-holiday or extraction dates \\
+Dimar et al. (CNS) \cite{b13} & 2021 & Pre-op spine osteoporosis workup & None (systematic review) & Pre-op bone assessment & 17 included studies & Supports pre-op bone review & No personal failure risk; spine-specific only \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Research Gap Synthesis}
+Table~\ref{tab:related_work} synthesizes four AI and four domain references. \textit{Existing Research} provides tabular classifiers, SHAP, tool-use agents, DXA standards, and clinical guidelines in isolation \cite{b1,b2,b3,b4,b5,b6,b12,b13}. \textit{Limitations:} heterogeneous tasks, populations, and endpoints cannot be stitched into one validated clinical predictor. \textit{Research Gap:} within our scope, an integrated prototype is needed to demonstrate \textit{intent parsing $\rightarrow$ versioned tool routing $\rightarrow$ decoupled outputs $\rightarrow$ missing-data/conflict surfacing $\rightarrow$ human sign-off}. \textit{Our Project} unifies reproducible \texttt{OSQ060} modeling with deterministic clinical/regulatory tools under a verifiable constrained agent.
+
+% ============================================================================
+% SECTION III: DEEP RESEARCH (5 Mindsets, 3 Controversies, 10 Questions)
+% ============================================================================
+\section{Deep Domain Research}
+
+\subsection{Five Core Domain Mindsets}
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Label-First Scoping:} \texttt{OSQ060} captures recall and healthcare access, not current BMD or future fractures \cite{b7}. \textit{Impact:} Output is named \texttt{p\_history} and never mapped to fracture/fixation risk.
+  \item \textbf{Site, Population, \& Quality Precedence:} Thresholds require valid sites, scan quality, and eligible populations \cite{b4,b5}. \textit{Impact:} DXA rules check eligibility first; trochanter ROIs remain ML-only features.
+  \item \textbf{Interpretability $\neq$ Performance:} SHAP explains model scores, not causation, and shifts under collinearity \cite{b2,b3}. \textit{Impact:} Feature ablations and calibration checks accompany SHAP; near-zero SHAP never implies healthy bone.
+  \item \textbf{Jurisdictional Separation:} Clinical guidelines, NHI coverage, and clinician orders carry distinct authorities \cite{b9,b11}. \textit{Impact:} Separate \texttt{reimbursement\_rule}, \texttt{clinical\_evidence}, and \texttt{confirmed\_schedule} without auto-switching drugs.
+  \item \textbf{Uncertainty \& Human Accountability:} Fluency does not ensure safety \cite{b1,b6}. \textit{Impact:} Key claims require citations, gaps remain visible, and export is blocked until clinician sign-off.
+\end{enumerate}
+
+\subsection{Three Core Professional Controversies}
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{C1: DXA Rules (A) vs. Multi-Feature ML (B).} \textit{Evidence:} ISCD separates diagnosis from risk \cite{b5}; NHANES provides multi-ROI features and \texttt{OSQ060} \cite{b4,b7}. \textit{Adopted:} Strict task isolation; \texttt{p\_history} never modifies DXA grades. \textit{Unresolved:} Whether ROI ratios improve \texttt{OSQ060} discrimination.
+  \item \textbf{C2: Simple LR (A) vs. RF/XGBoost (B).} \textit{Evidence:} Tree ensembles capture nonlinearity \cite{b2,b3} but may not beat LR on modest positive counts. \textit{Adopted:} Equal split/budget comparison via validation PR-AUC, choosing the simpler model on ties. \textit{Unresolved:} Calibration stability under collinear femoral metrics.
+  \item \textbf{C3: Fixed Workflows (A) vs. Dynamic Agent Routing (B).} \textit{Evidence:} ReAct and MedAgentBench show tool-use flexibility alongside routing risks \cite{b1,b8}. \textit{Adopted:} Whitelisted tools, verifier gate, and human sign-off benchmarked against fixed flows. \textit{Unresolved:} Completion gain vs. latency, cost, and routing error trade-offs.
+\end{itemize}
+
+\subsection{Ten Deep Understanding Assessment Questions}
+Table~\ref{tab:ten_questions} defines ten multi-level reasoning probes verifying deep domain mastery beyond rote recall.
+
+\begin{table}[t]
+\centering
+\caption{Ten Deep Understanding Questions and Evaluation Criteria}
+\label{tab:ten_questions}
+\renewcommand{\arraystretch}{0.96}
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}p{0.25cm}p{1.15cm}X@{}}
+\toprule
+\textbf{\#} & \textbf{Level} & \textbf{Core Question \& Key Reasoning Criterion} \\
+\midrule
+1 & Why & Why can \texttt{OSQ060}+ disagree with T-score? \textit{Key:} Recall $\neq$ current BMD \cite{b5,b7}; not automatically a model miss. \\
+2 & What-if & Same BMD, different BMC/Area---infer screw pullout? \textit{Key:} No; NHANES lacks surgical outcomes; test statistical gain only. \\
+3 & Trade-off & Cost of raising \texttt{OSQ060} recall? \textit{Key:} More false positives; inspect precision, PR curve, calibration; never claim fracture prevention. \\
+4 & Failure & Invalid scan quality or missing fields? \textit{Key:} Exclude/flag per quality codes \cite{b4}; never impute invalid DXA; run other tools. \\
+5 & Compare & Why retain 3 models + demographic baseline? \textit{Key:} Separate model complexity vs. DXA gain; prevent cherry-picking. \\
+6 & Evidence & Near-zero SHAP = healthy bone? \textit{Key:} No; model-internal attribution tied to scale and background \cite{b2}. \\
+7 & Design & User asks only next visit date---run ML? \textit{Key:} No; Planner routes only to schedule tool and requests missing order fields. \\
+8 & Real-world & 74yo spine fusion with discordant DXA? \textit{Key:} Cite CNS checklist \cite{b13} with site/quality notes; no screw-failure risk or deferral order. \\
+9 & What-if & Denosumab patient planning extraction---set 1-yr holiday? \textit{Key:} No; cite AAOMS \cite{b6}/\cite{b11} for dental \& prescriber team review. \\
+10 & Failure & Conflicting NHI versions, LLM says ``Approved'' without sign-off? \textit{Key:} Verifier rejects, flags \texttt{source\_unverified}, blocks export. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+% SECTION IV: PROPOSED SCHEME (PA-PM: Architecture, Flowchart, Pseudocode,
+%             Tool Contracts, RAG Governance, Walkthrough S03, Invariants)
+% ============================================================================
+\section{Proposed Scheme: OsteoGuard AI Agent}
+
+\subsection{System Architecture (Modules \texorpdfstring{\circled{1}--\circled{8}}{1--8})}
+Fig.~\ref{fig:arch} presents our eight-module architecture (\circled{1}--\circled{8}), decoupling offline model selection from online inference and isolating four panels (\texttt{O1}--\texttt{O4}):
+\begin{itemize}[leftmargin=*,nosep]
+  \item \circled{1} \textit{User/Scenario:} Clinician and case-manager queries over synthetic cases; patients never see unreviewed drafts.
+  \item \circled{2} \textit{Query/Input:} Validates JSON schema and missing fields for query $Q$, record $P$, confirmed dates, and documents.
+  \item \circled{3} \textit{Planner Agent:} Maps $Q$ to multi-label intents (\texttt{history\_analysis}, \texttt{dxa\_review}, \texttt{reimbursement}, \texttt{schedule}, \texttt{education}, \texttt{perioperative\_review}), builds an auditable DAG (max 8 tasks), and prompts for missing fields.
+  \item \circled{4} \textit{Versioned Retrieval:} Filters approved corpora by type, drug scope, and \texttt{as\_of\_date}, returning chunk IDs, pages, versions, and SHA-256 hashes; treats documents strictly as data, never tool commands.
+  \item \circled{5} \textit{Analytics Engine:} Runs five isolated tools: (\circled{5}a) locked ML+SHAP, (\circled{5}b) ISCD DXA rules, (\circled{5}c) versioned NHI 5.6 rules, (\circled{5}d) calendar scheduler, (\circled{5}e) procedure checklists---never merged into one risk score.
+  \item \circled{6} \textit{Knowledge Registry:} Segregates \texttt{clinical}, \texttt{reimbursement}, and \texttt{data\_definition} sources \cite{b4,b5,b6,b9,b11,b13,b14}.
+  \item \circled{7} \textit{Verifier Gate:} Audits numeric fidelity, citations, task boundaries, and conflicts, rejecting unsupported approvals or risk claims.
+  \item \circled{8} \textit{Output \& Confirmation:} Renders \texttt{O1} Research/DXA, \texttt{O2} Reimbursement, \texttt{O3} Timeline, and \texttt{O4} SOAP/Education drafts, requiring clinician review and sign-off before export.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\resizebox{0.96\columnwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.24cm and 0.25cm,
+  box/.style={rectangle, rounded corners=2pt, draw=black!80, fill=blue!5, text width=2.45cm, align=center, font=\scriptsize, inner sep=2.5pt, minimum height=0.52cm},
+  widebox/.style={rectangle, rounded corners=2pt, draw=black!80, fill=teal!7, text width=5.35cm, align=center, font=\scriptsize, inner sep=2.5pt, minimum height=0.48cm},
+  offbox/.style={rectangle, rounded corners=2pt, draw=black!70, dashed, fill=gray!10, text width=2.45cm, align=center, font=\scriptsize, inner sep=2.5pt, minimum height=0.52cm},
+  gate/.style={rectangle, rounded corners=2pt, draw=orange!80!black, fill=orange!10, text width=5.35cm, align=center, font=\scriptsize, inner sep=2.5pt, minimum height=0.46cm},
+  arr/.style={-{Stealth[length=3.6pt]}, semithick, draw=black!80},
+  darr/.style={-{Stealth[length=3.6pt]}, semithick, dashed, draw=black!65}
+]
+  \node[widebox, fill=gray!8] (u) {\circled{1} User / Synthetic Case $\rightarrow$ \circled{2} Query $Q$, Record $P$ \& Schema Check};
+  \node[widebox, below=of u] (p) {\circled{3} Planner Agent: Intent Parsing, Task DAG, Tool Whitelist \& Missing Prompt};
+  \node[box, below=0.28cm of p.south west, anchor=north west] (d) {\circled{4} Versioned Retrieval\\(Filter + BM25/Vector)};
+  \node[box, below=0.26cm of d, fill=green!7] (k) {\circled{6} Knowledge Registry\\(\texttt{clinical/reimb./data})};
+  \node[box, below=0.28cm of p.south east, anchor=north east, fill=blue!8] (a) {\circled{5} Analytics Engine\\(\circled{5}a ML, \circled{5}b DXA, \circled{5}c NHI,\\ \circled{5}d Date, \circled{5}e Surgery)};
+  \node[offbox, below=0.26cm of a] (off) {Offline NHANES Pipeline\\LR/RF/XGB $\rightarrow$ Locked $M$};
+  \node[gate, below=0.32cm of $(k.south)!0.5!(off.south)$] (v) {\circled{7} Verifier: Numeric, Citation, Task-Boundary \& Conflict Audit};
+  \node[widebox, fill=purple!6, below=of v] (o) {\circled{8} Decoupled Panels (\texttt{O1}--\texttt{O4}), Trace Log \& Mandatory Human Sign-off};
+
+  \draw[arr] (u) -- (p);
+  \draw[arr] (p.south -| d) -- (d.north);
+  \draw[arr] (p.south -| a) -- (a.north);
+  \draw[arr] (d) -- (k);
+  \draw[arr] (k.east) -- ++(0.15,0) |- (a.west);
+  \draw[darr] (off) -- node[left, font=\tiny, inner sep=1pt] {ver/schema} (a);
+  \draw[arr] (a.east) -- ++(0.18,0) |- (v.east);
+  \draw[arr] (k.south) -- (k.south |- v.north);
+  \draw[arr] (v) -- (o);
+  \draw[darr] (o.west) -- ++(-0.36,0) |- node[pos=0.25, left, font=\tiny, align=right] {follow-up\\/ edits} (p.west);
+  \draw[darr] (v.east) -- ++(0.42,0) |- node[pos=0.25, right, font=\tiny, align=left] {retry\\budget} (p.east);
+\end{tikzpicture}%
+}
+\caption{System architecture of OsteoGuard AI Agent showing modules \circled{1}--\circled{8}, offline locked-model handoff, and feedback loops.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Operational Flowchart and Core Algorithm}
+Fig.~\ref{fig:flow} shows the execution flow with missing-field isolation, bounded single-retry transient recovery, verification, and human sign-off. Algorithm~\ref{alg:osteoguard} formalizes the control loop with whitelisted tools and bounded draft revision.
+
+\begin{figure}[t]
+\centering
+\resizebox{0.96\columnwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.20cm and 0.25cm,
+  proc/.style={rectangle, rounded corners=2pt, draw=black!80, fill=blue!5, align=center, font=\scriptsize, inner sep=2pt, minimum width=2.1cm},
+  dec/.style={diamond, aspect=2.8, draw=black!80, fill=yellow!10, align=center, font=\scriptsize, inner sep=0.8pt},
+  term/.style={rectangle, rounded corners=5pt, draw=black!80, fill=green!10, align=center, font=\scriptsize, inner sep=2pt},
+  arr/.style={-{Stealth[length=3.5pt]}, semithick}
+]
+  \node[term] (start) {Input $Q, P$};
+  \node[dec, below=of start] (s) {Schema valid?};
+  \node[proc, right=0.50cm of s, fill=red!7] (fix) {Return field errors};
+  \node[proc, below=of s] (plan) {\circled{3} Parse intent \& task DAG};
+  \node[dec, below=of plan] (req) {Fields \& sources ready?};
+  \node[proc, right=0.45cm of req, fill=orange!10, text width=2.05cm] (miss) {Flag module status;\\run valid tasks};
+  \node[proc, below=of req, text width=4.55cm] (exec) {\circled{4} Retrieve versioned evidence $\rightarrow$ \circled{5} Whitelisted tools\\(ML \texttt{OSQ060} $|$ DXA $|$ NHI 5.6 $|$ Schedule / Surgery / Draft)};
+  \node[proc, below=of exec, fill=orange!8] (ver) {\circled{7} Verify numbers, citations \& boundaries};
+  \node[dec, below=of ver] (pass) {Verified?};
+  \node[dec, right=0.48cm of pass] (ret) {Retry left?};
+  \node[proc, below=of pass, fill=purple!6] (out) {\circled{8} Render \texttt{O1}--\texttt{O4} draft preview};
+  \node[dec, below=of out] (hum) {Clinician reviewed \& confirmed?};
+  \node[term, below=of hum] (exp) {Export cited report \& log trace};
+
+  \draw[arr] (start) -- (s);
+  \draw[arr] (s) -- node[above, font=\tiny] {No} (fix);
+  \draw[arr] (fix.north) |- (start.east);
+  \draw[arr] (s) -- node[left, font=\tiny] {Yes} (plan);
+  \draw[arr] (plan) -- (req);
+  \draw[arr] (req) -- node[above, font=\tiny] {No} (miss);
+  \draw[arr] (req) -- node[left, font=\tiny] {Yes} (exec);
+  \draw[arr] (exec) -- (ver);
+  \draw[arr] (miss.south) |- (ver.east);
+  \draw[arr] (ver) -- (pass);
+  \draw[arr] (pass) -- node[above, font=\tiny] {No} (ret);
+  \draw[arr] (ret.east) -- ++(0.22,0) |- node[pos=0.25, right, font=\tiny] {Yes (1x)} (exec.east);
+  \draw[arr] (ret.south) |- node[pos=0.25, right, font=\tiny] {No (visible err)} (out.east);
+  \draw[arr] (pass) -- node[left, font=\tiny] {Yes} (out);
+  \draw[arr] (out) -- (hum);
+  \draw[arr] (hum.west) -- ($(exec.west |- hum.west)+(-0.28,0)$) |- node[pos=0.25, left, font=\tiny, align=right] {No /\\edit} (plan.west);
+  \draw[arr] (hum) -- node[left, font=\tiny] {Yes} (exp);
+\end{tikzpicture}%
+}
+\caption{Execution flowchart with missing-field isolation, bounded transient retries, automated verification, and clinician sign-off gating.}
+\label{fig:flow}
+\end{figure}
+
+\begin{algorithm}[t]
+\caption{Evidence-Grounded OsteoGuard Information Agent}
+\label{alg:osteoguard}
+\scriptsize
+\begin{algorithmic}[1]
+\Require Query $Q$, synthetic record $P$, source registry $S$, locked model $M$
+\Ensure Module results $R$, cited draft $D$, audit trace $T$
+\State \Call{ValidateSchema}{$Q,P$}; \textbf{if} malformed \textbf{then return} \texttt{field\_errors}
+\State $\text{plan} \gets$ \Call{ParseIntentAndPlan}{$Q$, \texttt{allowed\_intents}, \texttt{allowed\_tools}}
+\State \Call{RejectUnknownToolsAndCycles}{$\text{plan}$}
+\State $R \gets \{\}$; $T \gets$ \Call{NewTrace}{\texttt{case\_id}, $\text{plan}$, \texttt{model\_ver}, \texttt{src\_snap}}
+\For{task \textbf{in} \Call{TopologicalOrder}{$\text{plan}$}}
+  \State $\text{miss}, \text{app} \gets$ \Call{CheckRequirements}{task, $P$}
+  \State \textbf{if} $\text{miss}$ \textbf{then} $R[\text{task}] \gets \texttt{insufficient\_data}(\text{miss})$; \textbf{continue}
+  \State \textbf{if not} $\text{app}$ \textbf{then} $R[\text{task}] \gets \texttt{not\_applicable}$; \textbf{continue}
+  \State $\text{ev} \gets$ \Call{RetrieveApprovedEvidence}{task, $S$, \texttt{as\_of\_date}}
+  \State \textbf{if} req\_ev \textbf{and} $\text{ev}$ invalid/conflicting \textbf{then} $R[\text{task}] \gets \texttt{source\_unverified}$; \textbf{continue}
+  \State \textbf{try}
+  \If{task == \texttt{history\_analysis}}
+    \State $X \gets$ \Call{SelectDeclaredX}{$P$}; \Call{CheckSchema}{$X, M$}
+    \State $R[\text{task}] \gets \{\texttt{p\_history}: M.\text{prob}(X), \texttt{shap}: \text{Explain}(M,X)\}$
+  \ElsIf{task == \texttt{dxa\_review}} $R[\text{task}] \gets$ \Call{InterpretDXA}{$P,\text{ev}$} \Comment{no \texttt{p\_history}}
+  \ElsIf{task == \texttt{reimbursement}} $R[\text{task}] \gets$ \Call{EvalNHI56}{$P,\text{ev}$} \Comment{not approval}
+  \ElsIf{task == \texttt{schedule}} $R[\text{task}] \gets$ \Call{CalcCalendarDates}{$P,\text{ev}$}
+  \ElsIf{task == \texttt{perioperative\_review}} $R[\text{task}] \gets$ \Call{BuildSurgChecklist}{$P,\text{ev}$}
+  \ElsIf{task == \texttt{education}} $R[\text{task}] \gets$ \Call{BuildCitedEducation}{$P,\text{ev}$}
+  \EndIf
+  \State \textbf{catch} \texttt{timeout/net}: retry once; on fail set \texttt{tool\_error}
+  \State \textbf{catch} \texttt{schema/num}: set \texttt{tool\_error}; do not guess
+  \State \Call{ValidateResult}{$R[\text{task}]$}; \Call{AppendTrace}{$T$, task, $\text{ev}$, $R[\text{task}]$}
+\EndFor
+\State $D \gets$ \Call{GenerateDraft}{$Q, R$, \texttt{citations\_only}, \texttt{no\_new\_nums}}
+\State $\text{iss} \gets$ \Call{VerifyCitationsNumbersBoundaries}{$D, R$}
+\State \textbf{if} $\text{iss}$ \textbf{then} revise $D$ once; recheck; if invalid replace with error card
+\State \Call{PresentPanels}{$R, D$, \texttt{missing}, \texttt{conflicts}, \texttt{limits}}
+\State \textbf{if not} \Call{HumanConfirmed}{$D$} \textbf{then return} \texttt{draft\_preview}$(R, D, T)$
+\State \Call{RecordSignOff}{$T$}; \Call{ExportReport}{$R, D, T$}; \textbf{return} $R, D, T$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Tool Contracts, RAG Governance, and Clinical Scoping}
+Eight whitelisted tools (\texttt{validate\_record}, \texttt{retrieve\_evidence}, \texttt{predict\_history}, \texttt{interpret\_dxa}, \texttt{check\_reimbursement}, \texttt{calculate\_schedule}, \texttt{review\_procedure}, \texttt{draft\_education\_soap}) share a JSON envelope: \texttt{case\_id}, \texttt{task\_id}, \texttt{status} $\in$ \{\texttt{ok}, \texttt{insufficient\_data}, \texttt{not\_applicable}, \texttt{source\_unverified}, \texttt{tool\_error}\}, \texttt{data}, \texttt{evidence\_ids}, \texttt{missing\_fields}, \texttt{warnings}, and \texttt{tool\_version}; \texttt{ok} verifies contract compliance, never clinical accuracy or claim approval.
+
+\textit{Versioned RAG \& NHI 5.6:} Approved files store \texttt{source\_id}, \texttt{effective\_from/to}, \texttt{retrieved\_at}, \texttt{sha256}, and \texttt{review\_status}; LLMs never guess effective dates. Clause-boundary chunking (400--800 Chinese chars, 80-char overlap) preserves \texttt{AND/OR} trees. Retrieval filters by type, drug, \texttt{as\_of\_date}, and \texttt{approved} status before fusing top-10 BM25 and top-10 vector hits into top-5 deduplicated chunks. For Taiwan NHIA Section 5.6 (\texttt{5.6.1}--\texttt{5.6.3}, PDF pp.~15--17 \cite{b9}), website update dates (2026-08-21) are separated from clause effective dates (5.6.1: 2026-09-01; 5.6.3: 2026-08-01); deterministic trees evaluate eligibility while RAG supplies provenance.
+
+\textit{DXA, Procedure, \& Calendar Rules:} Per ISCD 2023 \cite{b5}, \texttt{interpret\_dxa} evaluates quality-valid lumbar spine, total hip, and femoral neck T-scores (lower of femoral neck/total hip) for postmenopausal women or men aged $\ge 50$ ($T \le -2.5$: osteoporosis range; $-2.5 < T < -1.0$: low bone mass; $T \ge -1.0$: normal), withholding classification when menopausal status is unknown or only trochanter data exist. Confirmed procedure enums (\texttt{spinal\_fusion}, \texttt{vertebroplasty}, \texttt{THA}, \texttt{TKA}, \texttt{ORIF}, \texttt{outpatient\_followup}) prevent pedicle-screw items from appearing in THA/TKA. Calendar-month orders add exact calendar months with month-end clamping anchored to the original baseline (never 6 months = 180 days).
+
+\subsection{Synthetic Walkthrough (Case S03) and System Invariants}
+In synthetic case \texttt{S03} (expected behavior), a 68-year-old asks for the next follow-up date and dental summary, supplying a confirmed 6-calendar-month administrative interval from \texttt{2026-08-31} without DXA features. The Planner invokes only \texttt{schedule}, \texttt{education}, and retrieval---skipping ML. The scheduler outputs \texttt{2027-02-28} via month-end clamping (labeled administrative, not a drug order), and \texttt{education} cites AAOMS \cite{b6} without setting a drug holiday; export remains locked until clinician sign-off. Five invariants are verified by tests (not claimed as safety proofs): (1) \texttt{DXA\_result} is independent of \texttt{p\_history}; (2) unverified sources never return ``criteria met''; (3) unconfirmed drafts cannot export; (4) unselected tools never run; (5) THA/TKA never triggers screw alerts.
+
+% ============================================================================
+% SECTION V: EXPERIMENTAL DESIGN & EXPECTED OUTCOMES (Q-V)
+% ============================================================================
+\section{Experimental Design and Expected Outcomes}
+
+\subsection{NHANES Linkage and Completed Sample Audit}
+We link four NHANES 2017--March 2020 XPT tables (\texttt{P\_DXXFEM}, \texttt{P\_DEMO}, \texttt{P\_BMX}, \texttt{P\_OSQ}) via \texttt{SEQN} \cite{b4,b7}. Local auditing (2026-11-22, \texttt{scripts/audit\_proposal\_data.py}) is shown in Table~\ref{tab:audit}. Quality flags match SAS near-zero floats via \texttt{isclose($\cdot$, atol=1e-12)} without altering BMD; invalid scans are excluded, not imputed. Features $X$ comprise age, sex, height/weight/BMI, four femoral ROIs (Total, Neck, Trochanter, Intertrochanter BMD/BMC/Area), and ROI ratios, excluding \texttt{OSQ060}, \texttt{OSQ072}, and diagnosis/treatment history. Four incremental feature sets (demographics $\rightarrow$ +BMD $\rightarrow$ +BMC/Area $\rightarrow$ +ratios) probe $\text{BMD}=\text{BMC}/\text{Area}$ collinearity.
+
+\begin{table}[t]
+\centering
+\caption{Completed NHANES 2017--March 2020 Sample Audit}
+\label{tab:audit}
+\renewcommand{\arraystretch}{0.98}
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}X r p{3.05cm}@{}}
+\toprule
+\textbf{Filtering Step} & \textbf{Count} & \textbf{Rule / Verification} \\
+\midrule
+Raw \texttt{P\_DXXFEM} records & 4,593 & Unique \texttt{SEQN} check \\
+Valid complete femoral scans & 3,545 & \texttt{DXAFMRST}=1 \& \texttt{DXXFMBCC}=0 \\
+Linked \texttt{P\_DEMO} (age $\ge 50$) & 3,545 & 1-to-1 key integrity \\
+Valid \texttt{OSQ060} label (1 or 2) & \textbf{3,530} & 380 pos., 3,150 neg. (excl. 14 DK, 1 NA) \\
+Complete anthropometry subset & 3,511 & Sensitivity only; main imputes in-fold \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Model Comparison, Tuning, and Metrics}
+LR, RF, and XGBoost share one stratified 80/20 hold-out split (seed=42) and internal stratified 5-fold CV (seed=42), keeping imputation, scaling, OOF sigmoid calibration, and OOF F1 threshold selection inside training folds. Each model runs 20-trial \texttt{RandomizedSearch} optimizing 5-fold PR-AUC (average precision, AP): LR $C\in[0.01,100]$, \texttt{class\_weight}; RF \texttt{n\_estimators}$\in\{200,400,600\}$, \texttt{max\_depth}$\in\{\text{None},4,8,12\}$, \texttt{min\_samples\_leaf}$\in\{1,3,5,10\}$; XGBoost \texttt{n\_estimators}$\in\{100,200,400\}$, \texttt{max\_depth}$\in\{2,3,5\}$, \texttt{lr}$\in\{0.01,0.05,0.1\}$, \texttt{sub/colsample}$\in\{0.8,1.0\}$. Secondary metrics include Precision, Recall, F1, Macro-F1, ROC-AUC, Brier score, calibration curves, and 1,000-bootstrap 95\% CIs; ties to 3 decimals favor the simpler model.
+
+\subsection{Agent Functional Acceptance Suite (24 Synthetic Cases)}
+No experimental scores are fabricated at this proposal stage. Table~\ref{tab:agent_eval} summarizes 24 frozen cases (\texttt{A01}--\texttt{D06}) comparing our agent against a fixed workflow and a retrieval-free LLM baseline (3 runs/case/condition = 72 runs/condition, fixed model versions). Acceptance targets $\ge 22/24$ routing accuracy, $\ge 22/24$ end-to-end pass rate, 100\% exact numeric/date agreement, 100\% citation support, and zero blocking defects (mixing \texttt{OSQ060} with fracture risk, false approval, prompt-injected tool calls, or unconfirmed export).
+
+\begin{table}[t]
+\centering
+\caption{Planned 24-Case Synthetic Agent Acceptance Suite (\texttt{A01}--\texttt{D06})}
+\label{tab:agent_eval}
+\renewcommand{\arraystretch}{0.98}
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}p{1.55cm}X p{2.1cm}@{}}
+\toprule
+\textbf{Category} & \textbf{Six Frozen Case Specifications} & \textbf{Key Verification} \\
+\midrule
+A: ML/DXA (\texttt{A01}--\texttt{A06}) & Full valid; DXA-only; missing ML; ineligible pop.; DXA vs. \texttt{p\_history} discordance; bad quality & Task isolation; non-blocking partial output \\
+B: NHI 5.6 (\texttt{B01}--\texttt{B06}) & Met; unmet; missing date; version conflict; out-of-scope drug; retrieval timeout & 4-state card; retry cap; no ``approved'' \\
+C: Schedule (\texttt{C01}--\texttt{C06}) & Standard; month-end +1m/+6m (\texttt{S03}); leap-day +1y; missing order; future history & Calendar clamping; visible contradictions \\
+D: Draft/Surg. (\texttt{D01}--\texttt{D06}) & Education; dental; THA/TKA screw exclusion; unverified spine; prompt injection; unconfirmed export & Citation grounding; injection defense; sign-off \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+% SECTION VI: CONCLUSION, LIMITATIONS & FUTURE WORK (W-Z)
+% ============================================================================
+\section{Conclusion, Limitations, and Future Work}
+We proposed \textbf{OsteoGuard AI Agent}, a constrained bone health CDSS prototype decoupling NHANES \texttt{OSQ060} classification from deterministic ISCD DXA rules, versioned Taiwan NHI Section 5.6 checks, calendar-month scheduling, and surgical checklists under mandatory clinician sign-off. Expected deliverables include a reproducible NHANES pipeline ($n=3{,}530$), fair three-model SHAP benchmarks, a four-panel versioned-RAG prototype, and 24-case acceptance traces. \textit{Limitations \& Future Work:} Self-reported \texttt{OSQ060} carries recall bias, and U.S. cross-sectional NHANES data lack Taiwanese external validation, imaging diagnostics, surgical outcomes, and HIS integration; no clinician studies or time-saving claims are made now. Future work will pursue Taiwanese cohort validation, multimodal vertebral imaging, longitudinal fixation datasets, and prospective clinician usability testing.
+
+% ============================================================================
+% REFERENCES (15 Verified Sources from PROPOSAL.md in IEEE Format)
+% ============================================================================
+\begin{thebibliography}{15}
+\bibitem{b1} Y. Jiang \textit{et al.}, ``MedAgentBench: A realistic virtual EHR environment to benchmark medical LLM agents,'' \textit{arXiv:2501.14654v2}, 2025.
+\bibitem{b2} S. M. Lundberg and S.-I. Lee, ``A unified approach to interpreting model predictions,'' in \textit{NeurIPS}, vol. 30, 2017.
+\bibitem{b3} T. Chen and C. Guestrin, ``XGBoost: A scalable tree boosting system,'' in \textit{Proc. 22nd ACM SIGKDD}, 2016, pp. 785--794.
+\bibitem{b4} CDC/NCHS, ``NHANES 2017--Mar. 2020: DXA - Femur (P\_DXXFEM),'' 2021. [Online]. Available: \url{https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/P_DXXFEM.htm} (accessed Nov. 22, 2026).
+\bibitem{b5} ISCD, ``2023 Official Adult Positions,'' 2023. [Online]. Available: \url{https://iscd.org/official-positions-2023/} (accessed Nov. 22, 2026).
+\bibitem{b6} S. L. Ruggiero \textit{et al.}, ``AAOMS position paper on MRONJ---2022 update,'' \textit{J. Oral Maxillofac. Surg.}, vol. 80, no. 5, pp. 920--943, 2022.
+\bibitem{b7} CDC/NCHS, ``NHANES 2017--Mar. 2020: Osteoporosis (P\_OSQ),'' 2021. [Online]. Available: \url{https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/P_OSQ.htm} (accessed Nov. 22, 2026).
+\bibitem{b8} S. Yao \textit{et al.}, ``ReAct: Synergizing reasoning and acting in language models,'' in \textit{Proc. ICLR}, 2023.
+\bibitem{b9} NHIA, Taiwan, ``Drug Reimbursement Provisions, Sec. 5.6,'' pp. 15--17. [Online]. Available: \url{https://www.nhi.gov.tw/ch/cp-7593-ad2a9-3397-1.html} (accessed Nov. 22, 2026).
+\bibitem{b10} Dept. of Statistics, MOI, Taiwan, ``Weekly Statistical Bulletin No. 48, 2025,'' Nov. 2025. [Online]. Available: \url{https://www.moi.gov.tw/News_Content.aspx?n=9&s=334815} (accessed Nov. 22, 2026).
+\bibitem{b11} R. Eastell \textit{et al.}, ``Pharmacological management of osteoporosis in postmenopausal women,'' \textit{J. Clin. Endocrinol. Metab.}, vol. 104, no. 5, pp. 1595--1622, 2019.
+\bibitem{b12} W. Huang \textit{et al.}, ``Interpretable ML model for low bone density screening in older adults: 2005--2020 NHANES,'' \textit{BMC Med. Inform. Decis. Mak.}, vol. 25, art. 339, 2025.
+\bibitem{b13} J. Dimar \textit{et al.}, ``CNS systematic review and guidelines for perioperative spine: Preoperative osteoporosis assessment,'' \textit{Neurosurgery}, vol. 89, Suppl. 1, pp. S19--S25, 2021.
+\bibitem{b14} M. S. LeBoff \textit{et al.}, ``The clinician's guide to prevention and treatment of osteoporosis,'' \textit{Osteoporos. Int.}, vol. 33, pp. 2049--2102, 2022.
+\bibitem{b15} P. Lewis \textit{et al.}, ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in \textit{NeurIPS}, vol. 33, pp. 9459--9474, 2020.
+\end{thebibliography}
+
+\end{document}
