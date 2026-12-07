@@ -81,12 +81,22 @@ jobs:
             pip install --no-cache-dir --upgrade pip
             pip install --no-cache-dir -r requirements-prod.txt
 
-            echo "🔄 [4/5] 透過 PM2 重啟 OsteoGuard CDSS 服務"
-            pm2 startOrReload ecosystem.config.js --update-env
+            echo "🔄 [4/5] 透過 PM2 重新啟動 OsteoGuard CDSS 服務 (確保套用最新 port 與參數)"
+            pm2 delete osteoguard-cdss || true
+            pm2 start ecosystem.config.js --update-env
             pm2 save
 
             echo "🩺 [5/5] 部署後健康檢查 (/api/health)"
-            sleep 3
-            curl -fsS http://127.0.0.1:12000/api/health
-            echo ""
-            echo "✅ 部署完成！OsteoGuard AI Agent 已成功上線！"
+            for i in $(seq 1 12); do
+              if curl -fsS http://127.0.0.1:12000/api/health; then
+                echo ""
+                echo "✅ 部署完成！OsteoGuard AI Agent 已成功上線！"
+                exit 0
+              fi
+              echo "等待服務啟動中 ($i/12)..."
+              sleep 2
+            done
+
+            echo "❌ 健康檢查失敗，輸出最後 50 行 PM2 日誌："
+            pm2 logs osteoguard-cdss --lines 50 --nostream || true
+            exit 1
