@@ -29,7 +29,6 @@ from sklearn.metrics import (
 from sklearn.model_selection import StratifiedKFold, cross_val_predict, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
-from xgboost import XGBClassifier
 
 from src.data_processor import (
     ALL_MODEL_FEATURES,
@@ -81,6 +80,8 @@ def _compute_metrics(y_true: np.ndarray, y_prob: np.ndarray, threshold: float) -
 
 def _build_candidate_pipelines() -> Dict[str, Pipeline]:
     """建立三個標準候選模型管線（含中位數插補，避免資料洩漏）。"""
+    from xgboost import XGBClassifier
+
     return {
         "Logistic_Regression": Pipeline(
             steps=[

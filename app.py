@@ -104,7 +104,7 @@ async def copilot_chat(req: CopilotChatRequest):
 
 if __name__ == "__main__":
     import uvicorn
-    port = int(os.getenv("PORT", 8000))
+    port = int(os.getenv("PORT", 12000))
     host = os.getenv("HOST", "0.0.0.0")
     print(f"🚀 啟動 OsteoGuard CDSS 醫療儀表板：http://localhost:{port}")
     uvicorn.run("app:app", host=host, port=port, reload=True)

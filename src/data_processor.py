@@ -14,7 +14,6 @@ from typing import Any, Dict, List, Tuple
 
 import numpy as np
 import pandas as pd
-import pyreadstat
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -107,6 +106,8 @@ class DataProcessor:
         self.raw_dir = Path(raw_dir)
 
     def _read_xpt(self, filename: str, columns: List[str]) -> pd.DataFrame:
+        import pyreadstat
+
         path = self.raw_dir / filename
         if not path.exists():
             raise FileNotFoundError(f"找不到原始 NHANES 檔案：{path}")
