@@ -80,29 +80,29 @@
 ## 二、進度追蹤檢查清單 (Checklist)
 
 ### 階段 1：WHO 準則與最低部位原則
-- [ ] 1.1 建立 `src/who_rules.py`，實作最低部位原則演算法
-- [ ] 1.2 測試正常、骨少、骨鬆與嚴重骨鬆 4 種分級邏輯，確保與脆弱性骨折判斷正確聯動
+- [x] 1.1 建立 `src/who_rules.py`，實作最低部位原則演算法
+- [x] 1.2 測試正常、骨少、骨鬆與嚴重骨鬆 4 種分級邏輯，確保與脆弱性骨折判斷正確聯動
 
 ### 階段 2：圍術期螺釘鬆脫預警
-- [ ] 2.1 建立 `src/surgical_advisor.py`，定義手術類型與骨密風險矩陣
-- [ ] 2.2 實作脊椎融合術之螺釘鬆脫警報生成（含術前促進骨生成與術中骨水泥建議）
-- [ ] 2.3 單元測試：非脊椎手術或骨質正常個案不觸發誤報
+- [x] 2.1 建立 `src/surgical_advisor.py`，定義手術類型與骨密風險矩陣
+- [x] 2.2 實作脊椎融合術之螺釘鬆脫警報生成（含術前促進骨生成與術中骨水泥建議）
+- [x] 2.3 單元測試：非脊椎手術或骨質正常個案不觸發誤報
 
 ### 階段 3：健保第 5.6 節法規引擎
-- [ ] 3.1 建立 `src/knowledge_base/nhi_rules.json`，將 5.6.1、5.6.2、5.6.3 條款轉換為結構化資料
-- [ ] 3.2 建立 `src/nhi_engine.py`，實作一線與二線適應症核對演算法
-- [ ] 3.3 實作 Evenity 一年內心血管事件禁忌症警示檢查
-- [ ] 3.4 實作 6 個月內血鈣、肌酸酐抽血數據缺件警示
+- [x] 3.1 建立 `src/knowledge_base/nhi_rules.json`，將 5.6.1、5.6.2、5.6.3 條款轉換為結構化資料
+- [x] 3.2 建立 `src/nhi_engine.py`，實作一線與二線適應症核對演算法
+- [x] 3.3 實作 Evenity 一年內心血管事件禁忌症警示檢查
+- [x] 3.4 實作 6 個月內血鈣、肌酸酐抽血數據缺件警示
 
 ### 階段 4：接續用藥排程與牙科 MRONJ 護欄
-- [ ] 4.1 建立 `src/sequential_therapy.py`，實作 Prolia 6 個月施打日推算與逾期 30 天反彈警報
-- [ ] 4.2 實作 Evenity (12 個月) 與 Forteo (24 個月) 到期強制換藥排程演算法
-- [ ] 4.3 建立 `src/patient_safety.py`，實作拔牙 MRONJ 處置指引與分級運動營養禁忌
+- [x] 4.1 建立 `src/sequential_therapy.py`，實作 Prolia 6 個月施打日推算與逾期 30 天反彈警報
+- [x] 4.2 實作 Evenity (12 個月) 與 Forteo (24 個月) 到期強制換藥排程演算法
+- [x] 4.3 建立 `src/patient_safety.py`，實作拔牙 MRONJ 處置指引與分級運動營養禁忌
 
 ### 階段 5：LLM Copilot 與離線 Mock 模式
-- [ ] 5.1 建立 `src/agent.py`，封裝 OpenAI API 與 Google Gemini API 調用介面
-- [ ] 5.2 撰寫臨床 Prompt 工程模板，注入 SHAP 歸因、手術風險與健保審查結論
-- [ ] 5.3 實作離線 Mock 模式（在未填 API Key 時回傳標準結構化 SOAP 與衛教文案）
-- [ ] 5.4 實作多輪問答介面函式 `ask_copilot(patient_case, user_question)`
-- [ ] 5.5 單元測試全引擎模組串接，確認輸出符合 `CDSSResult` 規格
+- [x] 5.1 建立 `src/agent.py`，封裝 OpenAI API 與 Google Gemini API 調用介面
+- [x] 5.2 撰寫臨床 Prompt 工程模板，注入 SHAP 歸因、手術風險與健保審查結論
+- [x] 5.3 實作離線 Mock 模式（在未填 API Key 時回傳標準結構化 SOAP 與衛教文案）
+- [x] 5.4 實作多輪問答介面函式 `ask_copilot(patient_case, user_question)`
+- [x] 5.5 單元測試全引擎模組串接，確認輸出符合 `CDSSResult` 規格
 

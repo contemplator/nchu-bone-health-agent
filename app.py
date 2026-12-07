@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
 from src.schemas import PatientCaseRequest, CDSSResponse, CopilotChatRequest, CopilotChatResponse
-from src.mock_service import run_cdss_analysis, chat_with_copilot
+from src.cdss_service import run_cdss_analysis, chat_with_copilot, get_engine_status
 
 # 載入環境變數
 load_dotenv()
@@ -60,10 +60,13 @@ async def serve_dashboard(request: Request):
 @app.get("/api/health")
 async def health_check():
     """服務健康檢查"""
+    engine_status = get_engine_status()
     return {
         "status": "healthy",
         "service": "OsteoGuard CDSS Engine",
         "llm_provider": os.getenv("LLM_PROVIDER", "mock"),
+        "ml_model_ready": engine_status["ml_model_ready"],
+        "clinical_rules_engine": engine_status["clinical_rules_engine"],
         "version": "1.0.0"
     }
 
@@ -80,7 +83,7 @@ async def analyze_patient_case(case: PatientCaseRequest):
     6. 牙科拔牙 MRONJ 護欄、分級運動與 SOAP 病歷草稿
     """
     try:
-        # 當前串接標準推理服務 (Module 1 與 Module 2 完成後可無縫對接底層真實模型)
+        # 串接模組一真實 ML/SHAP 推論與模組二確定性臨床規則/Copilot 引擎
         result = run_cdss_analysis(case)
         return result
     except Exception as e:

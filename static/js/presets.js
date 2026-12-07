@@ -27,7 +27,7 @@ const CLINICAL_PRESETS = {
             lowest_t_score: -3.4,
             lowest_site: "Femoral Neck",
             surgery_type: "Spinal_Fusion",
-            fracture_history: ["L2_Compression_Fracture", "Previous_T12_Fracture"],
+            fracture_history: ["L1_Compression_Fracture", "Multiple_Fractures"],
             comorbidities: ["Osteoarthritis"],
             medication_history: {
                 current_drug: "None",
@@ -62,7 +62,7 @@ const CLINICAL_PRESETS = {
             lowest_t_score: -3.1,
             lowest_site: "Femoral Neck",
             surgery_type: "None",
-            fracture_history: ["T12_Compression_Fracture", "Distal_Radius_Fracture"],
+            fracture_history: ["L1_Compression_Fracture", "Wrist_Colles_Fracture"],
             comorbidities: ["Hypertension"],
             medication_history: {
                 current_drug: "Evenity",
