@@ -35,6 +35,15 @@ def _load_nhi_rules() -> Dict[str, Any]:
         return json.load(f)
 
 
+def get_nhi_rules_metadata() -> Dict[str, str]:
+    """回傳健保第 5.6 節規則庫之版本與生效日期中繼資料。"""
+    rules = _load_nhi_rules()
+    return {
+        "version": str(rules.get("version", "NHI-5.6-unknown")),
+        "effective_date": str(rules.get("effective_date", "unknown")),
+    }
+
+
 def evaluate_nhi_5_6(case: PatientCaseRequest) -> NHICompliance:
     """依據版本化健保第 5.6 節規則進行給付資格核對、禁忌症與缺件檢查。"""
     rules = _load_nhi_rules()

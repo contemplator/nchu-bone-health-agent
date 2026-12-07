@@ -6,7 +6,7 @@ import os
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
@@ -46,6 +46,18 @@ templates = Jinja2Templates(directory=TEMPLATES_DIR)
 # ==============================================================================
 # 頁面與 API 路由 (Routes)
 # ==============================================================================
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    """提供瀏覽器預設請求之 favicon.ico"""
+    ico_path = os.path.join(STATIC_DIR, "favicon.ico")
+    if os.path.exists(ico_path):
+        return FileResponse(ico_path, media_type="image/x-icon")
+    png_path = os.path.join(STATIC_DIR, "img", "favicon-32x32.png")
+    if os.path.exists(png_path):
+        return FileResponse(png_path, media_type="image/png")
+    raise HTTPException(status_code=404, detail="Favicon not found")
+
 
 @app.get("/", response_class=HTMLResponse)
 async def serve_dashboard(request: Request):

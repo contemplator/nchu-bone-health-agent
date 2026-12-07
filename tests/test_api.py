@@ -19,7 +19,20 @@ def test_health_check():
 def test_home_page():
     response = client.get("/")
     assert response.status_code == 200
-    assert "OsteoGuard AI Agent" in response.text
+    assert "OsteoGuard AI" in response.text
+    assert "/static/favicon.ico" in response.text
+    assert "/static/img/osteoguard-icon.png" in response.text
+    assert "clinicianConfirmed" in response.text
+    assert "exportReport('md')" in response.text
+
+
+def test_website_icons_served():
+    ico_res = client.get("/favicon.ico")
+    assert ico_res.status_code == 200
+    png_res = client.get("/static/img/osteoguard-icon.png")
+    assert png_res.status_code == 200
+    png32_res = client.get("/static/img/favicon-32x32.png")
+    assert png32_res.status_code == 200
 
 
 def test_case1_spinal_fusion_alert():
@@ -57,6 +70,12 @@ def test_case1_spinal_fusion_alert():
     assert "椎弓根螺釘鬆脫" in data["surgical_alert"]["title"]
     assert data["who_diagnosis"]["tier"] == "Severe_Osteoporosis"
     assert "APPROVED_SECOND_LINE" in data["nhi_compliance"]["status"]
+    assert data["trace"] is not None
+    assert data["trace"]["trace_id"].startswith("OG-")
+    assert data["trace"]["nhi_rules_version"] == "NHI-5.6-2025-Rev"
+    assert data["trace"]["ml_model_version"]
+    assert data["trace"]["timestamp_utc"]
+    assert data["trace"]["timestamp_local"]
 
 
 def test_case2_evenity_switch_schedule():

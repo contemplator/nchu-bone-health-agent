@@ -124,6 +124,17 @@ class CopilotDraft(BaseModel):
     patient_card_body: str = Field(..., description="病患衛教溝通重點（無醫學晦澀術語）")
 
 
+class TraceInfo(BaseModel):
+    trace_id: str = Field(..., description="單次 CDSS 推理追蹤編號")
+    timestamp_utc: str = Field(..., description="ISO-8601 UTC 推理時間戳記")
+    timestamp_local: str = Field(..., description="台灣時間 (UTC+8) 推理時間戳記")
+    app_version: str = Field("1.0.0", description="OsteoGuard CDSS 系統版本")
+    ml_model_version: str = Field(..., description="使用之 ML 模型名稱與版本")
+    nhi_rules_version: str = Field(..., description="台灣健保第 5.6 節規則版本")
+    nhi_rules_effective_date: str = Field(..., description="健保規則生效日期")
+    llm_provider: str = Field("mock", description="Copilot LLM 供應商模式")
+
+
 class CDSSResponse(BaseModel):
     patient_id: str
     calculated_bmi: float
@@ -134,6 +145,7 @@ class CDSSResponse(BaseModel):
     sequential_therapy: SequentialTherapy
     patient_safety: PatientSafety
     copilot_draft: CopilotDraft
+    trace: Optional[TraceInfo] = Field(None, description="推理追蹤與版本稽核資訊")
 
 
 # ==============================================================================

@@ -7,11 +7,14 @@ OsteoGuard AI Agent — 跨模組 CDSS 整合編排服務 (CDSS Orchestrator)
 from __future__ import annotations
 
 import logging
+import os
+import uuid
+from datetime import datetime, timezone, timedelta
 from typing import Dict, Any
 
 from src.agent import ask_copilot, generate_copilot_draft
 from src.ml_models import BEST_MODEL_PATH, predict_bone_risk
-from src.nhi_engine import evaluate_nhi_5_6
+from src.nhi_engine import evaluate_nhi_5_6, get_nhi_rules_metadata
 from src.patient_safety import evaluate_patient_safety
 from src.schemas import (
     CDSSResponse,
@@ -20,6 +23,7 @@ from src.schemas import (
     MLPrediction,
     PatientCaseRequest,
     SHAPFeature,
+    TraceInfo,
 )
 from src.sequential_therapy import evaluate_sequential_therapy
 from src.surgical_advisor import evaluate_surgical_risk
@@ -83,6 +87,22 @@ def run_cdss_analysis(case: PatientCaseRequest) -> CDSSResponse:
         safety=safety,
     )
 
+    # 4. 建立簡要 trace 稽核資訊（模型版本、健保規則版本與時間戳記）
+    now_utc = datetime.now(timezone.utc)
+    taipei_tz = timezone(timedelta(hours=8))
+    now_local = now_utc.astimezone(taipei_tz)
+    nhi_meta = get_nhi_rules_metadata()
+    trace = TraceInfo(
+        trace_id=f"OG-{now_local.strftime('%Y%m%d')}-{uuid.uuid4().hex[:8].upper()}",
+        timestamp_utc=now_utc.isoformat(timespec="seconds"),
+        timestamp_local=now_local.strftime("%Y-%m-%d %H:%M:%S (UTC+8)"),
+        app_version="1.0.0",
+        ml_model_version=ml_pred.model_name,
+        nhi_rules_version=nhi_meta["version"],
+        nhi_rules_effective_date=nhi_meta["effective_date"],
+        llm_provider=os.getenv("LLM_PROVIDER", "mock"),
+    )
+
     return CDSSResponse(
         patient_id=case.patient_id,
         calculated_bmi=case.bmi,
@@ -93,6 +113,7 @@ def run_cdss_analysis(case: PatientCaseRequest) -> CDSSResponse:
         sequential_therapy=seq_therapy,
         patient_safety=safety,
         copilot_draft=copilot_draft,
+        trace=trace,
     )
 
 
