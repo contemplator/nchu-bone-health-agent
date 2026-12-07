@@ -1,0 +1,19 @@
+[
+  "age",
+  "gender_female",
+  "height_cm",
+  "weight_kg",
+  "bmi",
+  "total_femur_bmd",
+  "total_femur_bmc",
+  "total_femur_area",
+  "femoral_neck_bmd",
+  "femoral_neck_bmc",
+  "femoral_neck_area",
+  "trochanter_bmd",
+  "intertrochanter_bmd",
+  "neck_to_total_bmd_ratio",
+  "total_bmc_area_ratio",
+  "neck_bmc_area_ratio",
+  "trochanter_to_total_bmd_ratio"
+]

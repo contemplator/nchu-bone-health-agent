@@ -1,6 +1,5 @@
 // ==============================================================================
-// OsteoGuard AI Agent — PM2 雲端程序管理設定檔 (ecosystem.config.js)
-// 適用於已有 Node.js / PM2 環境之 VPS 伺服器
+// OsteoGuard AI Agent — PM2 程序管理設定檔 (針對 2GB RAM Ubuntu VPS 最佳化)
 // ==============================================================================
 
 module.exports = {
@@ -8,19 +7,20 @@ module.exports = {
     {
       name: "osteoguard-cdss",
       script: "./venv/bin/uvicorn",
-      args: "app:app --host 0.0.0.0 --port 8000 --workers 2",
-      cwd: "/var/www/nchu-bone-health-agent", // 請替換為您在 VPS 上的實際部署路徑
+      // 單一 worker 僅占約 250-400MB RAM，並僅綁定 127.0.0.1 由 Nginx 反向代理對外服務
+      args: "app:app --host 127.0.0.1 --port 12000 --workers 1",
+      cwd: __dirname,
       interpreter: "none",
       autorestart: true,
       watch: false,
-      max_memory_restart: "1G",
+      max_memory_restart: "750M",
+      kill_timeout: 5000,
       env: {
-        PORT: 8000,
-        HOST: "0.0.0.0",
-        LLM_PROVIDER: "mock", // 或切換為 "openai" / "gemini"
+        PORT: 12000,
+        HOST: "127.0.0.1",
+        LLM_PROVIDER: "mock", // 若要啟用真實 LLM，請於 VPS 專案目錄下的 .env 設定
         PYTHONPATH: "."
       }
     }
   ]
 };
-

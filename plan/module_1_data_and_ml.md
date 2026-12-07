@@ -77,34 +77,34 @@
 ## 二、進度追蹤檢查清單 (Checklist)
 
 ### 階段 1：資料清洗與前處理
-- [ ] 1.1 驗證 `data/raw/` 目錄下的 4 份 XPT 檔案完整性
+- [x] 1.1 驗證 `data/raw/` 目錄下的 4 份 XPT 檔案完整性
 - [ ] 1.2 建立 Jupyter Notebook `notebooks/01_eda_and_cleaning.ipynb`，完成資料探索與欄位對應
-- [ ] 1.3 實作 Inner Join 合併，並落實篩選規則（年齡 $\ge 50$、有效 DXA、有效 `OSQ060`）
-- [ ] 1.4 計算衍生比值特徵（`Neck_to_Total_BMD_Ratio` 等），處理異常值
-- [ ] 1.5 輸出清理完成資料集至 `data/processed/cohort_cleaned.csv`，確認有效樣本數 $N$ 與正負樣本比
+- [x] 1.3 實作 Inner Join 合併，並落實篩選規則（年齡 $\ge 50$、有效 DXA、有效 `OSQ060`）
+- [x] 1.4 計算衍生比值特徵（`Neck_to_Total_BMD_Ratio` 等），處理異常值
+- [x] 1.5 輸出清理完成資料集至 `data/processed/cohort_cleaned.csv`，確認有效樣本數 $N$ 與正負樣本比
 
 ### 階段 2：特徵工程與模組封裝
-- [ ] 2.1 建立 `src/data_processor.py`，封裝可重複調用之 `DataProcessor` 類別
-- [ ] 2.2 實作連續變數標準化（`StandardScaler`）與類別編碼，保存 scaler 權重至 `models/scaler.pkl`
-- [ ] 2.3 確保線上推論時單筆病患輸入可自動通過相同的特徵轉換邏輯
+- [x] 2.1 建立 `src/data_processor.py`，封裝可重複調用之 `DataProcessor` 類別
+- [x] 2.2 實作連續變數標準化（`StandardScaler`）與類別編碼，保存 scaler 權重至 `models/best_model.joblib`
+- [x] 2.3 確保線上推論時單筆病患輸入可自動通過相同的特徵轉換邏輯
 
 ### 階段 3：模型訓練與評估
-- [ ] 3.1 建立 `src/ml_models.py`，撰寫 80/20 分層切分與 5-Fold Stratified CV
-- [ ] 3.2 訓練 Logistic Regression（基準模型），計算 PR-AUC、ROC-AUC、F1
-- [ ] 3.3 訓練 Random Forest 分類器，進行基本超參數調整
-- [ ] 3.4 訓練 XGBoost 分類器，進行基本超參數調整
-- [ ] 3.5 比較 Demographics-only 與 Demographics+DXA 之增益
-- [ ] 3.6 產出模型評估比較表與混淆矩陣，儲存於 `models/metrics.json`
-- [ ] 3.7 保存選定之最佳模型至 `models/best_model.pkl`
+- [x] 3.1 建立 `src/ml_models.py`，撰寫 80/20 分層切分與 5-Fold Stratified CV
+- [x] 3.2 訓練 Logistic Regression（基準模型），計算 PR-AUC、ROC-AUC、F1
+- [x] 3.3 訓練 Random Forest 分類器，進行基本超參數調整
+- [x] 3.4 訓練 XGBoost 分類器，進行基本超參數調整
+- [x] 3.5 比較 Demographics-only 與 Demographics+DXA 之增益
+- [x] 3.6 產出模型評估比較表與混淆矩陣，儲存於 `models/metrics.json`
+- [x] 3.7 保存選定之最佳模型至 `models/best_model.joblib`
 
 ### 階段 4：SHAP 可解釋性分析
-- [ ] 4.1 建立 `src/explainability.py`，初始化對應之 SHAP Explainer
+- [x] 4.1 建立 `src/explainability.py`，初始化對應之 SHAP Explainer
 - [ ] 4.2 繪製測試集全域 SHAP Summary Plot 並輸出儲存為 `output/shap_summary.png`
-- [ ] 4.3 實作單筆推論解釋函式 `explain_single_case()`，輸出結構化特徵貢獻清單
-- [ ] 4.4 提取 Top 3 風險影響特徵，格式符合模組間資料傳遞規範
+- [x] 4.3 實作單筆推論解釋函式 `explain_single_case()`，輸出結構化特徵貢獻清單
+- [x] 4.4 提取 Top 3 風險影響特徵，格式符合模組間資料傳遞規範
 
 ### 階段 5：交付與單元測試
-- [ ] 5.1 撰寫測試腳本，執行 `python -m src.ml_models` 確保訓練流程可無誤跑通
-- [ ] 5.2 測試單筆輸入推論函式 `predict_bone_risk(sample_case)`，驗證輸出格式正確
-- [ ] 5.3 將模型與推論函式交接給組員 C 進行 API 整合
+- [x] 5.1 撰寫測試腳本，執行 `python -m src.ml_models` 確保訓練流程可無誤跑通
+- [x] 5.2 測試單筆輸入推論函式 `predict_bone_risk(sample_case)`，驗證輸出格式正確
+- [x] 5.3 將模型與推論函式交接給組員 C 進行 API 整合
 

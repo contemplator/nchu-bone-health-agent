@@ -1,0 +1,47 @@
+{
+  "regulation_name": "衛生福利部中央健康保險署《藥品給付規定》第 5.6 節 骨質疏鬆症治療藥物",
+  "version": "NHI-5.6-2025-Rev",
+  "effective_date": "2025-03-01",
+  "source_reference": "全民健康保險藥物給付項目及支付標準第 5.6 節（PDF 第 15–17 頁）",
+  "disclaimer": "本規則引擎僅供臨床條文核對、缺件檢查與待確認事項提示，不代表健保署最終核准結果，亦不保證避免健保核扣。",
+  "clauses": {
+    "5.6.1": {
+      "title": "第 5.6.1 節 抗骨質再吸收劑（第一線抗流失藥物）",
+      "drugs": [
+        "Prolia (Denosumab 60mg Q6M)",
+        "Aclasta (Zoledronic acid 5mg Q1Y)",
+        "Alendronate / Ibandronate / Risedronate (口服或針劑雙磷酸鹽類)"
+      ],
+      "criteria": {
+        "clause_A": "T-score <= -2.5 且合併至少 1 處脊椎或髖部脆弱性骨折",
+        "clause_B": "骨質減少 (-2.5 < T-score < -1.0) 且合併 >= 2 處脊椎或髖部脆弱性骨折",
+        "clause_C": "未骨折高危初級預防：T-score <= -2.5 且合併高風險共病（類風濕性關節炎 RA、需胰島素治療之糖尿病、長期口服類固醇 >= 3 個月等）"
+      },
+      "required_labs": [
+        "最近 6 個月內血清鈣 (Serum Calcium) 檢驗報告（排除低血鈣症）",
+        "最近 6 個月內腎功能（肌酸酐 Creatinine / eGFR）檢驗報告",
+        "正式 DXA 骨密度報告影本（標示有效部位與 T-score）"
+      ]
+    },
+    "5.6.2": {
+      "title": "第 5.6.2 節 促骨生成劑（第二線骨質疏鬆治療藥物）",
+      "drugs": [
+        "Evenity (Romosozumab 210mg QM，給付上限 12 劑／12 個月)",
+        "Forteo (Teriparatide 20mcg QD，給付上限 18–24 個月)"
+      ],
+      "criteria": {
+        "severe_fracture": "T-score <= -3.0 且合併 >= 2 處脆弱性骨折（脊椎或髖部）",
+        "treatment_failure": "已接受抗流失藥物治療滿 12 個月以上仍發生新發脆弱性骨折"
+      },
+      "contraindications": {
+        "Evenity": "過去 1 年內曾發生心肌梗塞 (MI) 或腦中風 (Stroke) 者絕對禁用 Evenity (Romosozumab)"
+      },
+      "required_labs": [
+        "最近 6 個月內血清鈣 (Serum Calcium) 與腎功能 (Creatinine / eGFR) 檢驗報告",
+        "正式 DXA 骨密度報告影本（確認最低有效部位 T-score <= -3.0）",
+        "兩處以上脆弱性骨折之 X 光／MRI 影像報告附卡（防健保核扣）",
+        "事前審查／加簽病歷摘要（若曾使用抗流失劑須檢附用藥滿 12 個月紀錄）"
+      ]
+    }
+  }
+}

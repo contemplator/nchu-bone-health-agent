@@ -15,7 +15,7 @@ jobs:
   # Job 1: CI 自動化測試 (Automated Testing)
   # ==============================================================================
   test:
-    name: Run Pytest Suite
+    name: Run Full Pytest Suite
     runs-on: ubuntu-latest
 
     steps:
@@ -33,25 +33,25 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: 執行端到端與 API 單元測試 (Run Pytest)
+      - name: 執行模組一、模組二與 API 端到端測試 (Run Pytest)
         env:
           PYTHONPATH: .
           LLM_PROVIDER: mock
         run: |
-          pytest tests/test_api.py -v
+          pytest tests/ -v
 
   # ==============================================================================
-  # Job 2: CD 自動化部署至 VPS (Automated Deployment)
-  # 僅在測試通過且為 Push 事件時執行 (PR 僅跑測試不觸發部屬)
+  # Job 2: CD 自動化部署至 2GB Ubuntu VPS (PM2 + Nginx)
+  # 僅在測試通過且 push 至 main 或 feat/web-dashboard 時執行
   # ==============================================================================
   deploy:
-    name: Deploy to VPS
+    name: Deploy to Ubuntu VPS (PM2)
     needs: test
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
 
     steps:
-      - name: 透過 SSH 連線至 VPS 執行遠端部署指令
+      - name: 透過 SSH 連線至 Ubuntu VPS 執行遠端部署
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.VPS_HOST }}
@@ -65,25 +65,28 @@ jobs:
             [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
             export PATH=$PATH:/usr/local/bin:/usr/bin:$HOME/.nvm/versions/node/$(ls $HOME/.nvm/versions/node 2>/dev/null | tail -n 1)/bin:$HOME/.npm-global/bin
 
-            echo "🚀 [1/4] 進入專案目錄: ${{ secrets.VPS_TARGET_DIR }}"
-            cd ${{ secrets.VPS_TARGET_DIR }}
+            echo "🚀 [1/5] 進入專案目錄: ${{ secrets.VPS_TARGET_DIR }}"
+            cd "${{ secrets.VPS_TARGET_DIR }}"
 
-            echo "📥 [2/4] 拉取最新程式碼 (分支: ${{ github.ref_name }})"
+            echo "📥 [2/5] 拉取最新程式碼 (分支: ${{ github.ref_name }})"
             git fetch origin
-            git checkout ${{ github.ref_name }}
-            git pull origin ${{ github.ref_name }}
+            git checkout "${{ github.ref_name }}"
+            git pull origin "${{ github.ref_name }}"
 
-            echo "📦 [3/4] 更新 Python 虛擬環境套件"
+            echo "📦 [3/5] 更新輕量線上推論相依套件 (requirements-prod.txt, --no-cache-dir)"
             if [ ! -d "venv" ]; then
               python3 -m venv venv
             fi
             source venv/bin/activate
-            pip install --upgrade pip
-            pip install -r requirements.txt
+            pip install --no-cache-dir --upgrade pip
+            pip install --no-cache-dir -r requirements-prod.txt
 
-            echo "🔄 [4/4] 透過 PM2 平滑重啟 OsteoGuard CDSS 服務"
-            pm2 reload ecosystem.config.js || pm2 start ecosystem.config.js
+            echo "🔄 [4/5] 透過 PM2 重啟 OsteoGuard CDSS 服務"
+            pm2 startOrReload ecosystem.config.js --update-env
             pm2 save
 
-            echo "✅ 部署完成！OsteoGuard AI Agent 已成功上線並運作於 VPS！"
-
+            echo "🩺 [5/5] 部署後健康檢查 (/api/health)"
+            sleep 3
+            curl -fsS http://127.0.0.1:12000/api/health
+            echo ""
+            echo "✅ 部署完成！OsteoGuard AI Agent 已成功上線！"

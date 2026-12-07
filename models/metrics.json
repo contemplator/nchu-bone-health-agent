@@ -1,0 +1,125 @@
+{
+  "target": "OSQ060 (self-reported doctor-told osteoporosis history)",
+  "split": {
+    "total_samples": 3530,
+    "train_samples": 2824,
+    "test_samples": 706,
+    "train_positives": 304,
+    "test_positives": 76,
+    "random_seed": 42
+  },
+  "baseline_demographics_only": {
+    "model": "Logistic_Regression (Demographics Only)",
+    "features": [
+      "age",
+      "gender_female",
+      "height_cm",
+      "weight_kg",
+      "bmi"
+    ],
+    "cv_5fold": {
+      "pr_auc": 0.3034,
+      "roc_auc": 0.7725,
+      "positive_precision": 0.3481,
+      "positive_recall": 0.4638,
+      "positive_f1": 0.3977,
+      "macro_f1": 0.6556,
+      "accuracy": 0.8488,
+      "brier_score": 0.0849,
+      "threshold": 0.22
+    },
+    "holdout_test": {
+      "pr_auc": 0.3164,
+      "roc_auc": 0.7803,
+      "positive_precision": 0.3721,
+      "positive_recall": 0.4211,
+      "positive_f1": 0.3951,
+      "macro_f1": 0.6583,
+      "accuracy": 0.8612,
+      "brier_score": 0.0845,
+      "threshold": 0.22
+    }
+  },
+  "full_feature_models": {
+    "Logistic_Regression": {
+      "cv_5fold": {
+        "pr_auc": 0.3915,
+        "roc_auc": 0.8055,
+        "positive_precision": 0.4067,
+        "positive_recall": 0.5164,
+        "positive_f1": 0.4551,
+        "macro_f1": 0.6896,
+        "accuracy": 0.8669,
+        "brier_score": 0.0796,
+        "threshold": 0.24
+      },
+      "holdout_test": {
+        "pr_auc": 0.331,
+        "roc_auc": 0.802,
+        "positive_precision": 0.375,
+        "positive_recall": 0.3553,
+        "positive_f1": 0.3649,
+        "macro_f1": 0.6452,
+        "accuracy": 0.8669,
+        "brier_score": 0.0838,
+        "threshold": 0.24
+      }
+    },
+    "Random_Forest": {
+      "cv_5fold": {
+        "pr_auc": 0.3508,
+        "roc_auc": 0.8049,
+        "positive_precision": 0.3767,
+        "positive_recall": 0.5625,
+        "positive_f1": 0.4512,
+        "macro_f1": 0.6831,
+        "accuracy": 0.8527,
+        "brier_score": 0.0807,
+        "threshold": 0.23
+      },
+      "holdout_test": {
+        "pr_auc": 0.3134,
+        "roc_auc": 0.7723,
+        "positive_precision": 0.3235,
+        "positive_recall": 0.4342,
+        "positive_f1": 0.3708,
+        "macro_f1": 0.64,
+        "accuracy": 0.8414,
+        "brier_score": 0.0853,
+        "threshold": 0.23
+      }
+    },
+    "XGBoost": {
+      "cv_5fold": {
+        "pr_auc": 0.3438,
+        "roc_auc": 0.7988,
+        "positive_precision": 0.3841,
+        "positive_recall": 0.5395,
+        "positive_f1": 0.4487,
+        "macro_f1": 0.6834,
+        "accuracy": 0.8573,
+        "brier_score": 0.0819,
+        "threshold": 0.22
+      },
+      "holdout_test": {
+        "pr_auc": 0.3617,
+        "roc_auc": 0.7908,
+        "positive_precision": 0.3933,
+        "positive_recall": 0.4605,
+        "positive_f1": 0.4242,
+        "macro_f1": 0.674,
+        "accuracy": 0.8654,
+        "brier_score": 0.0825,
+        "threshold": 0.22
+      }
+    }
+  },
+  "selected_model": {
+    "model_name": "Logistic_Regression",
+    "selection_criterion": "Highest 5-fold CV PR-AUC (Average Precision)",
+    "cv_pr_auc": 0.3915,
+    "holdout_test_pr_auc": 0.331,
+    "dxa_pr_auc_gain_over_demographics_only": 0.0146,
+    "optimal_f1_threshold": 0.24
+  }
+}
