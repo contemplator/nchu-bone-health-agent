@@ -46,17 +46,18 @@
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         @media print {
-            body { background: #ffffff !important; color: #0f172a !important; }
+            body { background: #ffffff !important; color: #0f172a !important; height: auto !important; overflow: visible !important; display: block !important; }
+            main, .print-unconstrain { height: auto !important; max-height: none !important; overflow: visible !important; }
             .no-print { display: none !important; }
             .print-only { display: block !important; }
-            .print-full { grid-column: span 12 / span 12 !important; }
+            .print-full { grid-column: span 12 / span 12 !important; height: auto !important; overflow: visible !important; }
         }
     </style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen font-sans antialiased" x-data="osteoGuardApp()" x-init="initApp()" x-cloak>
+<body class="bg-slate-50 text-slate-800 min-h-screen lg:h-screen lg:overflow-hidden lg:flex lg:flex-col font-sans antialiased" x-data="osteoGuardApp()" x-init="initApp()" x-cloak>
 
     <!-- 頂部導航列 (Top Navigation Header) -->
-    <header class="no-print bg-slate-900 border-b border-slate-800 text-white sticky top-0 z-40 shadow-md">
+    <header class="no-print bg-slate-900 border-b border-slate-800 text-white sticky top-0 z-40 shadow-md shrink-0">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-6 xl:px-8 h-16 flex items-center justify-between gap-2 xl:gap-4">
             <div class="flex items-center space-x-2.5 shrink-0 min-w-0">
                 <img src="/static/img/osteoguard-icon.png" alt="OsteoGuard AI Agent Icon"
@@ -97,16 +98,21 @@
                     <span class="hidden xl:inline">推理引擎在線</span>
                     <span class="xl:hidden">在線</span>
                 </span>
-                <button @click="openCopilotDrawer = true" class="relative bg-cyan-600 hover:bg-cyan-500 text-white text-xs px-2.5 xl:px-3 py-1.5 rounded-lg flex items-center space-x-1 shadow transition whitespace-nowrap">
+                <button @click="openCopilotDrawer = !openCopilotDrawer"
+                        class="relative text-white text-xs px-2.5 xl:px-3 py-1.5 rounded-lg flex items-center space-x-1 shadow transition whitespace-nowrap"
+                        :class="openCopilotDrawer ? 'bg-cyan-500 ring-2 ring-cyan-300/60' : 'bg-cyan-600 hover:bg-cyan-500'">
                     <i data-lucide="message-square" class="w-3.5 h-3.5 shrink-0"></i>
-                    <span>AI Copilot</span>
+                    <span x-text="openCopilotDrawer ? '收合 Copilot' : 'AI Copilot'"></span>
                 </button>
             </div>
         </div>
     </header>
 
+    <!-- 桌面版三欄工作區外層：鎖定視窗剩餘高度 (calc(100vh-4rem))，手機／平板維持單頁自然捲動 -->
+    <div class="print-unconstrain lg:flex-1 lg:h-[calc(100vh-4rem)] lg:overflow-hidden lg:flex">
+
     <!-- 主內容區塊 (Main Container) -->
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <main class="print-unconstrain flex-1 min-w-0 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-6 xl:px-8 py-4 lg:py-5 lg:h-full lg:overflow-hidden">
         
         <!-- 行動與平板裝置案例選單 (Mobile/Tablet Preset Selector) -->
         <div class="no-print lg:hidden mb-4 p-3 bg-white rounded-xl border border-slate-200 shadow-sm">
@@ -123,11 +129,12 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="print-unconstrain grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 lg:h-full lg:min-h-0">
             
-            <!-- 左側欄：個案數據錄入表單 (5 Cols on LG) -->
-            <div class="no-print lg:col-span-5 space-y-4">
-                <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+            <!-- 左側欄：個案數據錄入表單 (5 Cols on LG，桌面版獨立捲動 + 底部固定執行按鈕) -->
+            <div class="no-print lg:col-span-5 lg:h-full lg:min-h-0 lg:flex lg:flex-col">
+                <div class="bg-white rounded-xl border border-slate-200 shadow-sm lg:flex lg:flex-col lg:h-full lg:overflow-hidden">
+                    <div class="p-5 pb-4 lg:flex-1 lg:overflow-y-auto">
                     
                     <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
                         <div class="flex items-center space-x-2">
@@ -307,8 +314,10 @@
                         </div>
                     </div>
 
-                    <!-- 啟動分析按鈕 -->
-                    <div class="mt-5">
+                    </div>
+
+                    <!-- 固定於左側卡片底部的主要操作按鈕 (Sticky Action Footer) -->
+                    <div class="sticky bottom-0 z-10 px-5 py-3.5 bg-white/95 backdrop-blur-sm border-t border-slate-100 rounded-b-xl shrink-0">
                         <button @click="runAnalysis()" 
                                 :disabled="isLoading"
                                 class="w-full bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold py-2.5 px-4 rounded-xl shadow-lg shadow-cyan-600/30 flex items-center justify-center space-x-2 transition-all disabled:opacity-50">
@@ -322,8 +331,8 @@
                 </div>
             </div>
 
-            <!-- 右側欄：四大臨床決策支援面板 (7 Cols on LG) -->
-            <div class="lg:col-span-7 print-full space-y-5">
+            <!-- 右側欄：四大臨床決策支援面板 (7 Cols on LG，桌面版獨立捲動) -->
+            <div class="lg:col-span-7 print-full lg:h-full lg:overflow-y-auto lg:pr-1.5 pb-4 space-y-5">
 
                 <!-- 列印 PDF 專用頁首（僅在列印時顯示） -->
                 <div class="hidden print-only border-b-2 border-slate-800 pb-3 mb-4">
@@ -686,29 +695,32 @@
 
     </main>
 
-    <!-- AI Copilot 側邊抽屜對話框 (Slide-over Drawer) -->
-    <div x-show="openCopilotDrawer" class="no-print fixed inset-0 z-50 overflow-hidden" aria-labelledby="slide-over-title" role="dialog" aria-modal="true">
-        <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" @click="openCopilotDrawer = false"></div>
-        <div class="fixed inset-y-0 right-0 max-w-full flex pl-10">
-            <div class="w-screen max-w-md bg-white shadow-2xl flex flex-col">
+    <!-- AI Copilot 側邊視窗：桌面版 (lg+) 採非阻塞式三欄 Dock；手機／平板 (<lg) 採抽屜覆蓋 -->
+    <aside x-show="openCopilotDrawer"
+           class="no-print fixed inset-0 z-50 lg:static lg:inset-auto lg:z-auto lg:w-[340px] xl:w-[380px] lg:h-full lg:shrink-0 lg:border-l lg:border-slate-200 lg:bg-white lg:shadow-xl"
+           aria-labelledby="slide-over-title" role="complementary">
+        <!-- 僅在手機／平板顯示半透明背景遮罩；桌面版完全移除遮罩以便自由捲動對照左右兩欄 -->
+        <div class="lg:hidden absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" @click="openCopilotDrawer = false"></div>
+        <div class="fixed inset-y-0 right-0 max-w-full flex pl-10 lg:static lg:inset-auto lg:pl-0 lg:h-full lg:w-full">
+            <div class="w-screen max-w-md lg:w-full lg:max-w-none bg-white shadow-2xl lg:shadow-none flex flex-col h-full">
                 <!-- 抽屜頂部 -->
-                <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
-                    <div class="flex items-center space-x-2.5">
-                        <img src="/static/img/osteoguard-icon.png" alt="OsteoGuard Icon" class="w-7 h-7 rounded-md object-cover ring-1 ring-cyan-400/40">
-                        <div>
-                            <h3 class="font-bold text-sm">OsteoGuard AI Clinical Copilot</h3>
-                            <p class="text-[11px] text-slate-400">即時臨床多輪追問與法規諮詢</p>
+                <div class="p-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
+                    <div class="flex items-center space-x-2.5 min-w-0">
+                        <img src="/static/img/osteoguard-icon.png" alt="OsteoGuard Icon" class="w-7 h-7 rounded-md object-cover ring-1 ring-cyan-400/40 shrink-0">
+                        <div class="min-w-0">
+                            <h3 class="font-bold text-sm truncate">OsteoGuard AI Copilot</h3>
+                            <p class="text-[11px] text-slate-400 truncate">非阻塞式即時臨床追問與法規諮詢</p>
                         </div>
                     </div>
-                    <button @click="openCopilotDrawer = false" class="text-slate-400 hover:text-white">
-                        <i data-lucide="x" class="w-5 h-5"></i>
+                    <button @click="openCopilotDrawer = false" class="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition" title="收合 AI Copilot">
+                        <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
                 </div>
 
                 <!-- 對話歷史列表 -->
-                <div class="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 text-xs">
+                <div x-ref="copilotMessages" class="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 text-xs">
                     <div class="p-3 bg-white rounded-xl border border-slate-200 text-slate-700 shadow-sm">
-                        👋 醫師您好！我是 OsteoGuard 臨床決策助理。您可以隨時詢問我關於本案的：
+                        👋 醫師您好！我是 OsteoGuard 臨床決策助理。桌面版可一邊捲動對照左側表單與右側面板，一邊隨時提問：
                         <ul class="list-disc list-inside mt-1.5 space-y-0.5 text-slate-500">
                             <li>健保 5.6 節加簽申報細節與防核扣要點</li>
                             <li>脊椎螺釘鬆脫力學機制與骨水泥強化建議</li>
@@ -718,9 +730,9 @@
 
                     <template x-for="(msg, idx) in chatHistory" :key="idx">
                         <div :class="msg.sender === 'user' ? 'text-right' : 'text-left'">
-                            <div class="inline-block p-3 rounded-xl max-w-[85%]"
+                            <div class="inline-block p-3 rounded-xl max-w-[88%]"
                                  :class="msg.sender === 'user' ? 'bg-cyan-600 text-white text-left' : 'bg-white border border-slate-200 text-slate-800 text-left shadow-sm'">
-                                <div x-text="msg.text"></div>
+                                <div class="whitespace-pre-wrap leading-relaxed" x-text="msg.text"></div>
                                 <template x-if="msg.sources && msg.sources.length > 0">
                                     <div class="mt-1.5 pt-1.5 border-t border-slate-100 text-[10px] text-slate-400">
                                         依據：<span x-text="msg.sources.join('、')"></span>
@@ -732,17 +744,19 @@
                 </div>
 
                 <!-- 抽屜底部輸入框 -->
-                <div class="p-3 bg-white border-t border-slate-200">
+                <div class="p-3 bg-white border-t border-slate-200 shrink-0">
                     <div class="flex items-center space-x-2">
                         <input type="text" x-model="chatInput" @keyup.enter="sendChatMessage()" placeholder="請輸入臨床或健保法規問題..." 
                                class="flex-1 text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500">
-                        <button @click="sendChatMessage()" class="bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2 rounded-lg text-xs font-semibold transition">
+                        <button @click="sendChatMessage()" class="bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2 rounded-lg text-xs font-semibold transition shrink-0">
                             發送
                         </button>
                     </div>
                 </div>
             </div>
         </div>
+    </aside>
+
     </div>
 
     <!-- Alpine.js 應用邏輯 -->
@@ -980,11 +994,19 @@
                     window.print();
                 },
 
+                scrollCopilotToBottom() {
+                    this.$nextTick(() => {
+                        const el = this.$refs.copilotMessages;
+                        if (el) el.scrollTop = el.scrollHeight;
+                    });
+                },
+
                 async sendChatMessage() {
                     if (!this.chatInput.trim()) return;
                     const msg = this.chatInput.trim();
                     this.chatHistory.push({ sender: 'user', text: msg });
                     this.chatInput = '';
+                    this.scrollCopilotToBottom();
 
                     try {
                         const res = await fetch('/api/copilot/chat', {
@@ -1006,6 +1028,8 @@
                             sender: 'bot',
                             text: '系統暫時無法處理您的問題，請稍後再試。'
                         });
+                    } finally {
+                        this.scrollCopilotToBottom();
                     }
                 }
             }

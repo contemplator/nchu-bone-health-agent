@@ -24,6 +24,10 @@ def test_home_page():
     assert "/static/img/osteoguard-icon.png" in response.text
     assert "clinicianConfirmed" in response.text
     assert "exportReport('md')" in response.text
+    assert "lg:h-[calc(100vh-4rem)] lg:overflow-hidden" in response.text
+    assert "lg:overflow-y-auto" in response.text
+    assert "sticky bottom-0" in response.text
+    assert "lg:static lg:inset-auto" in response.text
 
 
 def test_website_icons_served():
