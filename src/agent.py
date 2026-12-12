@@ -7,6 +7,7 @@ OsteoGuard AI Agent — 模組二：多 Provider 支援之臨床 LLM Copilot 代
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from typing import Any, Dict, List, Optional
@@ -23,6 +24,13 @@ from src.schemas import (
     WHODiagnosis,
 )
 
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
+DEFAULT_LLM_TIMEOUT_SECONDS = 20.0
+CLINICIAN_CONFIRM_NOTICE = "【人工確認聲明】本草稿由 OsteoGuard AI 輔助產生，須經主治醫師檢閱與簽章確認後方可使用。"
 
 INJECTION_PATTERNS = [
     r"ignore\s+(all\s+)?previous\s+instructions",
@@ -62,52 +70,96 @@ def _build_evidence_context(
     )
 
 
+def get_llm_status() -> Dict[str, Any]:
+    """回報目前環境變數設定之 LLM Provider、模型名稱與金鑰就緒狀態（不外洩金鑰）。"""
+    provider = os.getenv("LLM_PROVIDER", "mock").strip().lower() or "mock"
+    if provider == "gemini":
+        model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+        configured = bool(os.getenv("GEMINI_API_KEY", "").strip())
+        return {"provider": "gemini", "model": model, "configured": configured}
+    if provider == "openai":
+        model = os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL).strip() or DEFAULT_OPENAI_MODEL
+        configured = bool(os.getenv("OPENAI_API_KEY", "").strip())
+        return {"provider": "openai", "model": model, "configured": configured}
+    return {"provider": "mock", "model": "offline-template", "configured": True}
+
+
+def _get_llm_timeout_seconds() -> float:
+    raw = os.getenv("LLM_TIMEOUT_SECONDS", "").strip()
+    if not raw:
+        return DEFAULT_LLM_TIMEOUT_SECONDS
+    try:
+        val = float(raw)
+        return val if val > 0 else DEFAULT_LLM_TIMEOUT_SECONDS
+    except ValueError:
+        return DEFAULT_LLM_TIMEOUT_SECONDS
+
+
+def _parse_json_object(raw_text: str) -> Optional[Dict[str, Any]]:
+    text = (raw_text or "").strip()
+    if not text:
+        return None
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.DOTALL).strip()
+    parsed = json.loads(text)
+    return parsed if isinstance(parsed, dict) else None
+
+
 def _call_llm_json(system_prompt: str, user_prompt: str) -> Optional[Dict[str, Any]]:
-    """依 LLM_PROVIDER 呼叫 OpenAI 或 Gemini，失敗時回傳 None 以觸發離線 Fallback。"""
-    provider = os.getenv("LLM_PROVIDER", "mock").strip().lower()
+    """依 LLM_PROVIDER 呼叫 OpenAI 或 Gemini，失敗或逾時時回傳 None 以觸發離線 Fallback。"""
+    status = get_llm_status()
+    provider = status["provider"]
+    timeout_sec = _get_llm_timeout_seconds()
 
     if provider == "openai":
         api_key = os.getenv("OPENAI_API_KEY", "").strip()
         if not api_key:
+            logger.warning("LLM_PROVIDER=openai 但未設定 OPENAI_API_KEY，降級為離線模板模式。")
             return None
         try:
             from openai import OpenAI
 
             client = OpenAI(api_key=api_key)
-            model_name = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
             resp = client.chat.completions.create(
-                model=model_name,
+                model=status["model"],
                 response_format={"type": "json_object"},
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
                 ],
                 temperature=0.2,
-                timeout=20.0,
+                timeout=timeout_sec,
             )
-            content = resp.choices[0].message.content or ""
-            return json.loads(content)
-        except Exception:
+            return _parse_json_object(resp.choices[0].message.content or "")
+        except Exception as exc:
+            logger.warning("OpenAI 呼叫失敗，自動降級為離線模板模式：%s", exc)
             return None
 
     if provider == "gemini":
         api_key = os.getenv("GEMINI_API_KEY", "").strip()
         if not api_key:
+            logger.warning("LLM_PROVIDER=gemini 但未設定 GEMINI_API_KEY，降級為離線模板模式。")
             return None
         try:
             from google import genai
+            from google.genai import types
 
-            client = genai.Client(api_key=api_key)
-            model_name = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
-            resp = client.models.generate_content(
-                model=model_name,
-                contents=f"{system_prompt}\n\n{user_prompt}\n\n請僅回傳合法 JSON 物件。",
+            client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(timeout=int(timeout_sec * 1000)),
             )
-            text = (resp.text or "").strip()
-            if text.startswith("```"):
-                text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.DOTALL)
-            return json.loads(text)
-        except Exception:
+            resp = client.models.generate_content(
+                model=status["model"],
+                contents=user_prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    response_mime_type="application/json",
+                    temperature=0.2,
+                ),
+            )
+            return _parse_json_object(resp.text or "")
+        except Exception as exc:
+            logger.warning("Gemini 呼叫失敗（模型 %s），自動降級為離線模板模式：%s", status["model"], exc)
             return None
 
     return None
@@ -209,11 +261,17 @@ def generate_copilot_draft(
         "嚴禁修改 T-score、健保條文結論或將 ML 告知史機率混充臨床骨折機率。"
     )
     llm_res = _call_llm_json(system_prompt, context)
-    if llm_res and all(k in llm_res for k in ("soap_note", "patient_card_headline", "patient_card_body")):
+    if llm_res and all(
+        isinstance(llm_res.get(k), str) and llm_res[k].strip()
+        for k in ("soap_note", "patient_card_headline", "patient_card_body")
+    ):
+        soap_note = llm_res["soap_note"].strip()
+        if "人工確認" not in soap_note:
+            soap_note = f"{soap_note}\n{CLINICIAN_CONFIRM_NOTICE}"
         return CopilotDraft(
-            soap_note=str(llm_res["soap_note"]),
-            patient_card_headline=str(llm_res["patient_card_headline"]),
-            patient_card_body=str(llm_res["patient_card_body"]),
+            soap_note=soap_note,
+            patient_card_headline=llm_res["patient_card_headline"].strip(),
+            patient_card_body=llm_res["patient_card_body"].strip(),
         )
 
     return _build_offline_draft(
@@ -251,11 +309,12 @@ def ask_copilot(
         "不可編造未提供的檢驗數值或保證健保核准。"
     )
     llm_res = _call_llm_json(system_prompt, f"個案證據：\n{context}\n\n醫師提問：{message}")
-    if llm_res and "reply" in llm_res:
+    if llm_res and isinstance(llm_res.get("reply"), str) and llm_res["reply"].strip():
         sources = llm_res.get("sources") or ["OsteoGuard 臨床規則引擎"]
         if not isinstance(sources, list):
             sources = [str(sources)]
-        return CopilotChatResponse(reply=str(llm_res["reply"]), sources=[str(s) for s in sources])
+        clean_sources = [str(s).strip() for s in sources if str(s).strip()] or ["OsteoGuard 臨床規則引擎"]
+        return CopilotChatResponse(reply=llm_res["reply"].strip(), sources=clean_sources)
 
     # 離線確定性知識回應（依提問意圖精準結合規則引擎輸出）
     q = message.lower()

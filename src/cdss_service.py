@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any
 
-from src.agent import ask_copilot, generate_copilot_draft
+from src.agent import ask_copilot, generate_copilot_draft, get_llm_status
 from src.ml_models import BEST_MODEL_PATH, predict_bone_risk
 from src.nhi_engine import evaluate_nhi_5_6, get_nhi_rules_metadata
 from src.patient_safety import evaluate_patient_safety
@@ -92,6 +92,12 @@ def run_cdss_analysis(case: PatientCaseRequest) -> CDSSResponse:
     taipei_tz = timezone(timedelta(hours=8))
     now_local = now_utc.astimezone(taipei_tz)
     nhi_meta = get_nhi_rules_metadata()
+    llm_status = get_llm_status()
+    trace_llm_label = (
+        f"{llm_status['provider']} ({llm_status['model']})"
+        if llm_status["provider"] != "mock" and llm_status["configured"]
+        else "mock"
+    )
     trace = TraceInfo(
         trace_id=f"OG-{now_local.strftime('%Y%m%d')}-{uuid.uuid4().hex[:8].upper()}",
         timestamp_utc=now_utc.isoformat(timespec="seconds"),
@@ -100,7 +106,7 @@ def run_cdss_analysis(case: PatientCaseRequest) -> CDSSResponse:
         ml_model_version=ml_pred.model_name,
         nhi_rules_version=nhi_meta["version"],
         nhi_rules_effective_date=nhi_meta["effective_date"],
-        llm_provider=os.getenv("LLM_PROVIDER", "mock"),
+        llm_provider=trace_llm_label,
     )
 
     return CDSSResponse(

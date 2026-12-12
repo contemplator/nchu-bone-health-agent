@@ -12,9 +12,11 @@ from dotenv import load_dotenv
 
 from src.schemas import PatientCaseRequest, CDSSResponse, CopilotChatRequest, CopilotChatResponse
 from src.cdss_service import run_cdss_analysis, chat_with_copilot, get_engine_status
+from src.agent import get_llm_status
 
-# 載入環境變數
-load_dotenv()
+# 載入專案根目錄 .env 環境變數（override=True 確保 VPS .env 優先於 PM2 舊環境變數）
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(BASE_DIR, ".env"), override=True)
 
 app = FastAPI(
     title="OsteoGuard AI Agent CDSS",
@@ -32,7 +34,6 @@ app.add_middleware(
 )
 
 # 掛載靜態檔案與模板
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
 
@@ -73,10 +74,13 @@ async def serve_dashboard(request: Request):
 async def health_check():
     """服務健康檢查"""
     engine_status = get_engine_status()
+    llm_status = get_llm_status()
     return {
         "status": "healthy",
         "service": "OsteoGuard CDSS Engine",
-        "llm_provider": os.getenv("LLM_PROVIDER", "mock"),
+        "llm_provider": llm_status["provider"],
+        "llm_model": llm_status["model"],
+        "llm_configured": llm_status["configured"],
         "ml_model_ready": engine_status["ml_model_ready"],
         "clinical_rules_engine": engine_status["clinical_rules_engine"],
         "version": "1.0.0"

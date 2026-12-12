@@ -14,6 +14,9 @@ def test_health_check():
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "healthy"
+    assert "llm_provider" in data
+    assert "llm_model" in data
+    assert isinstance(data["llm_configured"], bool)
 
 
 def test_home_page():

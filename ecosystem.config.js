@@ -18,7 +18,7 @@ module.exports = {
       env: {
         PORT: 12000,
         HOST: "127.0.0.1",
-        LLM_PROVIDER: "mock", // 若要啟用真實 LLM，請於 VPS 專案目錄下的 .env 設定
+        // LLM_PROVIDER / GEMINI_API_KEY / OPENAI_API_KEY 請由 VPS 專案目錄下的 .env 控制（未設定時自動降級為 mock）
         PYTHONPATH: "."
       }
     }
