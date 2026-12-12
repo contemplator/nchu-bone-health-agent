@@ -28,6 +28,11 @@ def test_home_page():
     assert "lg:overflow-y-auto" in response.text
     assert "sticky bottom-0" in response.text
     assert "lg:static lg:inset-auto" in response.text
+    assert "showAdvancedDxa" in response.text
+    assert 'x-model.number="form.trochanter_bmd"' in response.text
+    assert 'x-model.number="form.intertrochanter_bmd"' in response.text
+    assert 'x-model.number="form.total_femur_bmc"' in response.text
+    assert 'x-model.number="form.total_femur_area"' in response.text
 
 
 def test_website_icons_served():
