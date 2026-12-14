@@ -16,6 +16,7 @@ from src.agent import ask_copilot, generate_copilot_draft, get_llm_status
 from src.ml_models import BEST_MODEL_PATH, predict_bone_risk
 from src.nhi_engine import evaluate_nhi_5_6, get_nhi_rules_metadata
 from src.patient_safety import evaluate_patient_safety
+from src.retrieval import verify_registry_integrity
 from src.schemas import (
     CDSSResponse,
     CopilotChatRequest,
@@ -142,12 +143,15 @@ def chat_with_copilot(req: CopilotChatRequest) -> CopilotChatResponse:
         nhi_comp=nhi_comp,
         seq_therapy=seq_therapy,
         safety=safety,
+        as_of_date=req.as_of_date,
     )
 
 
 def get_engine_status() -> Dict[str, Any]:
-    """回報底層 ML 模型與臨床規則引擎載入狀態（供 /api/health 使用）。"""
+    """回報底層 ML 模型、臨床規則引擎與版本化 RAG 來源庫校驗狀態（供 /api/health 使用）。"""
+    rag_integrity = verify_registry_integrity()
     return {
         "ml_model_ready": BEST_MODEL_PATH.exists(),
         "clinical_rules_engine": "active (WHO/ISCD, CNS Surgical, NHI 5.6, Sequential Therapy, AAOMS MRONJ)",
+        "rag_registry": rag_integrity,
     }

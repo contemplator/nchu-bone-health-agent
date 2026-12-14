@@ -83,6 +83,7 @@ async def health_check():
         "llm_configured": llm_status["configured"],
         "ml_model_ready": engine_status["ml_model_ready"],
         "clinical_rules_engine": engine_status["clinical_rules_engine"],
+        "rag_registry": engine_status["rag_registry"],
         "version": "1.0.0"
     }
 

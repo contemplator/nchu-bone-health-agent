@@ -152,12 +152,30 @@ class CDSSResponse(BaseModel):
 # 對話互動物件 (Chat Models)
 # ==============================================================================
 
+class EvidenceCitation(BaseModel):
+    chunk_id: str = Field(..., description="檢索片段唯一識別碼")
+    source_id: str = Field(..., description="核准來源 ID")
+    category: str = Field(..., description="來源分類：clinical | reimbursement | data_definition")
+    title: str = Field(..., description="來源文件標題")
+    version: str = Field(..., description="來源版本號")
+    section: str = Field("", description="章節或條號")
+    page_ref: str = Field("", description="頁碼或段落參考")
+    effective_from: str = Field(..., description="條文生效日期 (YYYY-MM-DD)")
+    sha256_short: str = Field(..., description="來源檔案 SHA-256 前 8 碼校驗摘要")
+    score: float = Field(0.0, description="BM25 + 向量混合檢索分數")
+    snippet: str = Field("", description="淨化後之證據片段摘要")
+    injection_sanitized: bool = Field(False, description="該片段是否曾攔截並淨化潛在注入語句")
+
+
 class CopilotChatRequest(BaseModel):
     patient_case: PatientCaseRequest
     message: str = Field(..., description="醫師提問內容")
+    as_of_date: Optional[str] = Field(None, description="條文生效基準日 (YYYY-MM-DD)，未提供時採當日")
 
 
 class CopilotChatResponse(BaseModel):
     reply: str = Field(..., description="AI Copilot 回覆內容")
     sources: List[str] = Field(default_factory=list, description="參考法規或指引來源依據")
+    retrieval_status: str = Field("ok", description="版本化 RAG 檢索狀態：ok | source_unverified | blocked")
+    evidence_citations: List[EvidenceCitation] = Field(default_factory=list, description="核准來源版本化引用明細")
 
