@@ -226,9 +226,10 @@
                                     <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-cyan-600 shrink-0"></i>
                                     <span>進階股骨部位數值（大轉子／轉子間／全髖部 BMC・Area）</span>
                                 </span>
-                                <i data-lucide="chevron-down"
-                                   class="w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200"
-                                   :class="showAdvancedDxa ? 'rotate-180' : ''"></i>
+                                <span class="inline-flex shrink-0 transition-transform duration-200"
+                                      :class="showAdvancedDxa ? 'rotate-180' : ''">
+                                    <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+                                </span>
                             </button>
 
                             <div x-show="showAdvancedDxa" x-transition class="mt-2 space-y-2">
@@ -427,8 +428,10 @@
                                 <div class="p-4 rounded-xl border-l-4"
                                      :class="result.surgical_alert.risk_level === 'CRITICAL' ? 'bg-red-50 border-red-600 text-red-950' : 'bg-amber-50 border-amber-600 text-amber-950'">
                                     <div class="flex items-start space-x-3">
-                                        <i data-lucide="alert-triangle" class="w-6 h-6 flex-shrink-0 mt-0.5" 
-                                           :class="result.surgical_alert.risk_level === 'CRITICAL' ? 'text-red-600' : 'text-amber-600'"></i>
+                                        <span class="inline-flex flex-shrink-0 mt-0.5"
+                                              :class="result.surgical_alert.risk_level === 'CRITICAL' ? 'text-red-600' : 'text-amber-600'">
+                                            <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                                        </span>
                                         <div>
                                             <h4 class="font-bold text-sm" x-text="result.surgical_alert.title"></h4>
                                             <p class="text-xs text-slate-600 mt-0.5" x-text="result.surgical_alert.subtitle"></p>
