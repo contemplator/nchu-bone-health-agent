@@ -130,11 +130,11 @@ def test_llm_status_and_gemini_integration_with_fallback(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
     status_no_key = get_llm_status()
-    assert status_no_key == {"provider": "gemini", "model": "gemini-2.5-flash", "configured": False}
+    assert status_no_key == {"provider": "gemini", "model": "gemini-3.5-flash-lite", "configured": False}
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-fake-key")
     status_ready = get_llm_status()
-    assert status_ready == {"provider": "gemini", "model": "gemini-2.5-flash", "configured": True}
+    assert status_ready == {"provider": "gemini", "model": "gemini-3.5-flash-lite", "configured": True}
 
     calls = []
 
@@ -168,11 +168,11 @@ def test_llm_status_and_gemini_integration_with_fallback(monkeypatch):
     case = _make_case()
     full = run_cdss_analysis(case)
     assert len(calls) == 1
-    assert calls[0]["model"] == "gemini-2.5-flash"
+    assert calls[0]["model"] == "gemini-3.5-flash-lite"
     assert calls[0]["config"].response_mime_type == "application/json"
     assert full.copilot_draft.soap_note.startswith("S: Gemini SOAP")
     assert "人工確認" in full.copilot_draft.soap_note
-    assert full.trace.llm_provider == "gemini (gemini-2.5-flash)"
+    assert full.trace.llm_provider == "gemini (gemini-3.5-flash-lite)"
 
     chat_res = ask_copilot(
         case=case,

@@ -27,7 +27,7 @@ from src.schemas import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 DEFAULT_LLM_TIMEOUT_SECONDS = 20.0
 CLINICIAN_CONFIRM_NOTICE = "【人工確認聲明】本草稿由 OsteoGuard AI 輔助產生，須經主治醫師檢閱與簽章確認後方可使用。"
