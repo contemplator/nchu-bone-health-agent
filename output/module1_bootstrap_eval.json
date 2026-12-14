@@ -1,0 +1,380 @@
+{
+  "split": {
+    "total_samples": 3530,
+    "train_samples": 2824,
+    "test_samples": 706,
+    "train_positives": 304,
+    "test_positives": 76,
+    "random_seed": 42
+  },
+  "n_bootstrap": 1000,
+  "selected_model": "Logistic_Regression",
+  "shap_scale": "log-odds / margin (LinearExplainer)",
+  "models": [
+    {
+      "model": "Logistic_Regression",
+      "feature_set": "Demographics-only (5)",
+      "label": "LR (Demographics-only)",
+      "validation_ap": 0.3034,
+      "test_pr_auc": 0.3164,
+      "test_roc_auc": 0.7803,
+      "test_recall": 0.4211,
+      "test_f1": 0.3951,
+      "test_brier": 0.0845,
+      "threshold": 0.22,
+      "bootstrap_ci": {
+        "pr_auc": {
+          "mean": 0.3253,
+          "ci_low": 0.2443,
+          "ci_high": 0.4121
+        },
+        "roc_auc": {
+          "mean": 0.7808,
+          "ci_low": 0.718,
+          "ci_high": 0.8323
+        },
+        "recall": {
+          "mean": 0.4229,
+          "ci_low": 0.3158,
+          "ci_high": 0.5395
+        },
+        "f1": {
+          "mean": 0.3957,
+          "ci_low": 0.3046,
+          "ci_high": 0.4872
+        },
+        "brier": {
+          "mean": 0.0845,
+          "ci_low": 0.0797,
+          "ci_high": 0.0894
+        }
+      }
+    },
+    {
+      "model": "Logistic_Regression",
+      "feature_set": "Full + DXA + Ratios (17)",
+      "label": "LR (Full + DXA)",
+      "validation_ap": 0.3915,
+      "test_pr_auc": 0.331,
+      "test_roc_auc": 0.802,
+      "test_recall": 0.3553,
+      "test_f1": 0.3649,
+      "test_brier": 0.0838,
+      "threshold": 0.24,
+      "bootstrap_ci": {
+        "pr_auc": {
+          "mean": 0.3436,
+          "ci_low": 0.2577,
+          "ci_high": 0.4428
+        },
+        "roc_auc": {
+          "mean": 0.8019,
+          "ci_low": 0.7494,
+          "ci_high": 0.8456
+        },
+        "recall": {
+          "mean": 0.3555,
+          "ci_low": 0.25,
+          "ci_high": 0.4605
+        },
+        "f1": {
+          "mean": 0.3639,
+          "ci_low": 0.2656,
+          "ci_high": 0.4572
+        },
+        "brier": {
+          "mean": 0.0838,
+          "ci_low": 0.0777,
+          "ci_high": 0.0899
+        }
+      }
+    },
+    {
+      "model": "Random_Forest",
+      "feature_set": "Full + DXA + Ratios (17)",
+      "label": "RF (Full + DXA)",
+      "validation_ap": 0.3508,
+      "test_pr_auc": 0.3134,
+      "test_roc_auc": 0.7723,
+      "test_recall": 0.4342,
+      "test_f1": 0.3708,
+      "test_brier": 0.0853,
+      "threshold": 0.23,
+      "bootstrap_ci": {
+        "pr_auc": {
+          "mean": 0.3263,
+          "ci_low": 0.2411,
+          "ci_high": 0.4225
+        },
+        "roc_auc": {
+          "mean": 0.7723,
+          "ci_low": 0.71,
+          "ci_high": 0.8277
+        },
+        "recall": {
+          "mean": 0.434,
+          "ci_low": 0.3158,
+          "ci_high": 0.5526
+        },
+        "f1": {
+          "mean": 0.3699,
+          "ci_low": 0.2889,
+          "ci_high": 0.4524
+        },
+        "brier": {
+          "mean": 0.0853,
+          "ci_low": 0.0797,
+          "ci_high": 0.0913
+        }
+      }
+    },
+    {
+      "model": "XGBoost",
+      "feature_set": "Full + DXA + Ratios (17)",
+      "label": "XGBoost (Full + DXA)",
+      "validation_ap": 0.3438,
+      "test_pr_auc": 0.3617,
+      "test_roc_auc": 0.7908,
+      "test_recall": 0.4605,
+      "test_f1": 0.4242,
+      "test_brier": 0.0825,
+      "threshold": 0.22,
+      "bootstrap_ci": {
+        "pr_auc": {
+          "mean": 0.3723,
+          "ci_low": 0.2772,
+          "ci_high": 0.4714
+        },
+        "roc_auc": {
+          "mean": 0.791,
+          "ci_low": 0.7293,
+          "ci_high": 0.8431
+        },
+        "recall": {
+          "mean": 0.4622,
+          "ci_low": 0.3421,
+          "ci_high": 0.5658
+        },
+        "f1": {
+          "mean": 0.4244,
+          "ci_low": 0.3294,
+          "ci_high": 0.5059
+        },
+        "brier": {
+          "mean": 0.0825,
+          "ci_low": 0.0763,
+          "ci_high": 0.0895
+        }
+      }
+    }
+  ],
+  "shap_feature_ranking": [
+    {
+      "rank": 1,
+      "feature": "gender_female",
+      "display_name": "女性性別 (Female)",
+      "mean_abs_shap": 0.4818
+    },
+    {
+      "rank": 2,
+      "feature": "age",
+      "display_name": "年齡 (Age)",
+      "mean_abs_shap": 0.2715
+    },
+    {
+      "rank": 3,
+      "feature": "intertrochanter_bmd",
+      "display_name": "轉子間 BMD",
+      "mean_abs_shap": 0.2681
+    },
+    {
+      "rank": 4,
+      "feature": "bmi",
+      "display_name": "身體質量指數 (BMI)",
+      "mean_abs_shap": 0.2103
+    },
+    {
+      "rank": 5,
+      "feature": "neck_bmc_area_ratio",
+      "display_name": "股骨頸單位面積骨礦量",
+      "mean_abs_shap": 0.1937
+    },
+    {
+      "rank": 6,
+      "feature": "total_femur_area",
+      "display_name": "全髖部骨面積",
+      "mean_abs_shap": 0.156
+    },
+    {
+      "rank": 7,
+      "feature": "height_cm",
+      "display_name": "身高 (cm)",
+      "mean_abs_shap": 0.1466
+    },
+    {
+      "rank": 8,
+      "feature": "weight_kg",
+      "display_name": "體重 (kg)",
+      "mean_abs_shap": 0.1101
+    },
+    {
+      "rank": 9,
+      "feature": "trochanter_to_total_bmd_ratio",
+      "display_name": "大轉子/全髖部 BMD 比值",
+      "mean_abs_shap": 0.093
+    },
+    {
+      "rank": 10,
+      "feature": "trochanter_bmd",
+      "display_name": "大轉子 BMD",
+      "mean_abs_shap": 0.0787
+    },
+    {
+      "rank": 11,
+      "feature": "neck_to_total_bmd_ratio",
+      "display_name": "股骨頸/全髖部 BMD 比值",
+      "mean_abs_shap": 0.0671
+    },
+    {
+      "rank": 12,
+      "feature": "total_bmc_area_ratio",
+      "display_name": "全髖部單位面積骨礦量",
+      "mean_abs_shap": 0.0644
+    },
+    {
+      "rank": 13,
+      "feature": "total_femur_bmc",
+      "display_name": "全髖部 BMC",
+      "mean_abs_shap": 0.0526
+    },
+    {
+      "rank": 14,
+      "feature": "total_femur_bmd",
+      "display_name": "全髖部 BMD",
+      "mean_abs_shap": 0.0463
+    },
+    {
+      "rank": 15,
+      "feature": "femoral_neck_bmc",
+      "display_name": "股骨頸 BMC",
+      "mean_abs_shap": 0.0296
+    },
+    {
+      "rank": 16,
+      "feature": "femoral_neck_area",
+      "display_name": "股骨頸骨面積",
+      "mean_abs_shap": 0.0219
+    },
+    {
+      "rank": 17,
+      "feature": "femoral_neck_bmd",
+      "display_name": "股骨頸 BMD",
+      "mean_abs_shap": 0.0122
+    }
+  ],
+  "misclassification_analysis": {
+    "threshold": 0.24,
+    "confusion_matrix": {
+      "TP": 27,
+      "FN": 49,
+      "FP": 45,
+      "TN": 585
+    },
+    "group_profiles": {
+      "TP": {
+        "count": 27,
+        "mean_age": 73.3,
+        "female_pct": 100.0,
+        "mean_bmi": 29.5,
+        "mean_femoral_neck_bmd": 0.596,
+        "mean_total_femur_bmd": 0.721,
+        "mean_p_history": 0.373
+      },
+      "FN": {
+        "count": 49,
+        "mean_age": 65.5,
+        "female_pct": 75.5,
+        "mean_bmi": 29.9,
+        "mean_femoral_neck_bmd": 0.735,
+        "mean_total_femur_bmd": 0.883,
+        "mean_p_history": 0.121
+      },
+      "FP": {
+        "count": 45,
+        "mean_age": 72.1,
+        "female_pct": 100.0,
+        "mean_bmi": 26.6,
+        "mean_femoral_neck_bmd": 0.607,
+        "mean_total_femur_bmd": 0.708,
+        "mean_p_history": 0.343
+      },
+      "TN": {
+        "count": 585,
+        "mean_age": 62.8,
+        "female_pct": 39.7,
+        "mean_bmi": 29.1,
+        "mean_femoral_neck_bmd": 0.793,
+        "mean_total_femur_bmd": 0.961,
+        "mean_p_history": 0.065
+      }
+    },
+    "representative_fn_cases": [
+      {
+        "seqn": null,
+        "age": 60,
+        "gender": "Male",
+        "bmi": 33.6,
+        "femoral_neck_bmd": 1.091,
+        "total_femur_bmd": 1.216,
+        "p_history": 0.005
+      },
+      {
+        "seqn": null,
+        "age": 73,
+        "gender": "Male",
+        "bmi": 21.7,
+        "femoral_neck_bmd": 0.616,
+        "total_femur_bmd": 0.9,
+        "p_history": 0.035
+      },
+      {
+        "seqn": null,
+        "age": 63,
+        "gender": "Male",
+        "bmi": 27.8,
+        "femoral_neck_bmd": 0.778,
+        "total_femur_bmd": 0.899,
+        "p_history": 0.036
+      }
+    ],
+    "representative_fp_cases": [
+      {
+        "seqn": null,
+        "age": 80,
+        "gender": "Female",
+        "bmi": 18.4,
+        "femoral_neck_bmd": 0.344,
+        "total_femur_bmd": 0.37,
+        "p_history": 0.805
+      },
+      {
+        "seqn": null,
+        "age": 80,
+        "gender": "Female",
+        "bmi": 24.6,
+        "femoral_neck_bmd": 0.417,
+        "total_femur_bmd": 0.526,
+        "p_history": 0.641
+      },
+      {
+        "seqn": null,
+        "age": 80,
+        "gender": "Female",
+        "bmi": 24.9,
+        "femoral_neck_bmd": 0.479,
+        "total_femur_bmd": 0.587,
+        "p_history": 0.602
+      }
+    ]
+  }
+}

@@ -68,3 +68,34 @@ def test_single_case_transform_and_shap_prediction():
         assert isinstance(feat["contribution"], float)
         assert feat["feature"]
         assert feat["interpretation"]
+
+
+def test_module1_notebooks_and_bootstrap_artifacts():
+    """驗證 Issue #7 產出之研究筆記本、全域 SHAP/評估圖表與 1,000 次分層 Bootstrap 95% CI 報告。"""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    for nb_name in ("01_eda_and_cleaning.ipynb", "02_model_training_shap.ipynb"):
+        nb_path = root / "notebooks" / nb_name
+        assert nb_path.exists()
+        nb_data = json.loads(nb_path.read_text(encoding="utf-8"))
+        assert nb_data["nbformat"] == 4
+        assert len(nb_data["cells"]) >= 6
+
+    for png_name in (
+        "shap_summary.png",
+        "shap_feature_importance.png",
+        "pr_roc_curves.png",
+        "calibration_curve.png",
+    ):
+        png_path = root / "output" / png_name
+        assert png_path.exists()
+        assert png_path.stat().st_size > 10_000
+
+    boot_path = root / "output" / "module1_bootstrap_eval.json"
+    assert boot_path.exists()
+    boot = json.loads(boot_path.read_text(encoding="utf-8"))
+    assert boot["n_bootstrap"] == 1000
+    assert len(boot["models"]) == 4
+    assert boot["misclassification_analysis"]["confusion_matrix"]["TP"] > 0
+    assert (root / "output" / "module1_evaluation_summary.md").exists()
