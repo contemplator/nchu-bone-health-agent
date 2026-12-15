@@ -91,13 +91,21 @@
                 </template>
             </div>
 
-            <!-- 系統狀態 -->
+            <!-- 系統狀態與功能切換 -->
             <div class="flex items-center space-x-2 xl:space-x-2.5 shrink-0 whitespace-nowrap">
                 <span class="hidden sm:flex items-center text-[11px] xl:text-xs text-emerald-400 bg-emerald-950/60 border border-emerald-800/80 px-2 xl:px-2.5 py-1 rounded-full">
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse mr-1.5 shrink-0"></span>
                     <span class="hidden xl:inline">推理引擎在線</span>
                     <span class="xl:hidden">在線</span>
                 </span>
+                {% if guide_page_enabled %}
+                <a href="/guide"
+                   title="系統導覽、資料集、方法學與健保白名單來源"
+                   class="text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs px-2.5 xl:px-3 py-1.5 rounded-lg flex items-center space-x-1 transition whitespace-nowrap">
+                    <i data-lucide="book-open" class="w-3.5 h-3.5 text-cyan-400 shrink-0"></i>
+                    <span>系統指南</span>
+                </a>
+                {% endif %}
                 <button @click="openCopilotDrawer = !openCopilotDrawer"
                         class="relative text-white text-xs px-2.5 xl:px-3 py-1.5 rounded-lg flex items-center space-x-1 shadow transition whitespace-nowrap"
                         :class="openCopilotDrawer ? 'bg-cyan-500 ring-2 ring-cyan-300/60' : 'bg-cyan-600 hover:bg-cyan-500'">

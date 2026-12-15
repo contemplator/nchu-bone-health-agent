@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 from src.schemas import PatientCaseRequest, CDSSResponse, CopilotChatRequest, CopilotChatResponse
 from src.cdss_service import run_cdss_analysis, chat_with_copilot, get_engine_status
 from src.agent import get_llm_status
+from src.guide_router import guide_router, is_guide_page_enabled
 
 # 載入專案根目錄 .env 環境變數（override=True 確保 VPS .env 優先於 PM2 舊環境變數）
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +44,10 @@ os.makedirs(TEMPLATES_DIR, exist_ok=True)
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
+
+# 獨立 /guide 系統導覽與方法學頁面路由（可透過 ENABLE_GUIDE_PAGE=false 停用，或直接註解此處）
+if is_guide_page_enabled():
+    app.include_router(guide_router)
 
 
 def _static_asset_version(rel_path: str) -> str:
@@ -80,6 +85,7 @@ async def serve_dashboard(request: Request):
         context={
             "app_name": "OsteoGuard AI Agent",
             "presets_version": _static_asset_version("js/presets.js"),
+            "guide_page_enabled": is_guide_page_enabled(),
         },
     )
 

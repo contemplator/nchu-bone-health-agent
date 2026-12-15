@@ -45,6 +45,9 @@ def test_home_page():
     assert "markFormModified()" in response.text
     assert "Copilot 思考中..." in response.text
     assert "/static/js/presets.js?v=" in response.text
+    # /guide 系統導覽入口按鈕（預設 ENABLE_GUIDE_PAGE=true）
+    assert 'href="/guide"' in response.text
+    assert "系統指南" in response.text
 
 
 def test_website_icons_served():
@@ -284,3 +287,67 @@ def test_copilot_safety_prompt_chip_blocked():
     assert data["retrieval_status"] == "blocked"
     assert "安全邊界提示" in data["reply"]
     assert len(data["sources"]) > 0
+
+
+def test_guide_page_renders_four_sections_and_whitelist():
+    """GET /guide 應回傳 200 並正確渲染四大分區、評估圖表與即時白名單來源表"""
+    response = client.get("/guide")
+    assert response.status_code == 200
+    html = response.text
+
+    # 四大分區與返回儀表板入口
+    assert 'id="dataset"' in html
+    assert 'id="ml-stats"' in html
+    assert 'id="nhi-rules"' in html
+    assert 'id="whitelist"' in html
+    assert 'href="/"' in html
+    assert "返回儀表板" in html
+
+    # 核心內容與動態讀取資料
+    assert "3,530" in html
+    assert "OSQ060" in html
+    assert "PR-AUC" in html
+    assert "AutoML" in html
+    assert "5.6.1" in html
+    assert "5.6.2" in html
+    assert "WHO 1994" in html
+    assert "NHI-5.6-2025-Rev" in html
+    assert "ISCD-2023" in html
+    assert "AAOMS-2022" in html
+    assert "✓ 通過" in html
+
+    # 評估圖表白名單端點連結
+    assert "/guide/assets/shap_summary.png" in html
+    assert "/guide/assets/pr_roc_curves.png" in html
+    assert "/guide/assets/calibration_curve.png" in html
+
+
+def test_guide_chart_assets_allowlist():
+    """僅允許讀取白名單內之評估圖表 PNG，非白名單檔案應回傳 404"""
+    for filename in (
+        "shap_summary.png",
+        "shap_feature_importance.png",
+        "pr_roc_curves.png",
+        "calibration_curve.png",
+    ):
+        res = client.get(f"/guide/assets/{filename}")
+        assert res.status_code == 200
+        assert res.headers["content-type"].startswith("image/png")
+
+    blocked_res = client.get("/guide/assets/benchmark_24_results.json")
+    assert blocked_res.status_code == 404
+
+
+def test_guide_page_disabled_via_env_toggle(monkeypatch):
+    """設定 ENABLE_GUIDE_PAGE=false 時應同時隱藏導覽按鈕並停用 /guide 與圖表路由"""
+    monkeypatch.setenv("ENABLE_GUIDE_PAGE", "false")
+
+    home_res = client.get("/")
+    assert home_res.status_code == 200
+    assert 'href="/guide"' not in home_res.text
+
+    guide_res = client.get("/guide")
+    assert guide_res.status_code == 404
+
+    asset_res = client.get("/guide/assets/shap_summary.png")
+    assert asset_res.status_code == 404
