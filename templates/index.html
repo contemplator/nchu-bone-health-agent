@@ -134,7 +134,7 @@
             <!-- 左側欄：個案數據錄入表單 (5 Cols on LG，桌面版獨立捲動 + 底部固定執行按鈕) -->
             <div class="no-print lg:col-span-5 lg:h-full lg:min-h-0 lg:flex lg:flex-col">
                 <div class="bg-white rounded-xl border border-slate-200 shadow-sm lg:flex lg:flex-col lg:h-full lg:overflow-hidden">
-                    <div class="p-5 pb-4 lg:flex-1 lg:overflow-y-auto">
+                    <div class="p-5 pb-4 lg:flex-1 lg:overflow-y-auto" @input="markFormModified()" @change="markFormModified()">
                     
                     <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
                         <div class="flex items-center space-x-2">
@@ -766,14 +766,63 @@
                     </button>
                 </div>
 
+                <!-- 情境感知推薦提問膠囊區 (空對話時展開、對話後自動收合為精簡列) -->
+                <div class="bg-white border-b border-slate-200 shrink-0">
+                    <button type="button"
+                            @click="showPromptChips = !showPromptChips"
+                            :aria-expanded="showPromptChips"
+                            class="w-full px-3.5 py-2 flex items-center justify-between text-left hover:bg-slate-50 transition-colors">
+                        <div class="flex items-center space-x-1.5 min-w-0">
+                            <span class="text-cyan-600 text-xs shrink-0">✨</span>
+                            <span class="text-[11px] font-bold text-slate-700 shrink-0">推薦提問</span>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 truncate"
+                                  x-text="getCopilotContextLabel()"></span>
+                        </div>
+                        <span class="text-[10px] font-medium text-cyan-700 flex items-center space-x-1 shrink-0 ml-2">
+                            <span x-text="showPromptChips ? '收合' : '展開 (' + getCopilotPromptChips().length + ')'"></span>
+                            <span class="inline-flex transition-transform duration-200" :class="showPromptChips ? 'rotate-180' : ''">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </span>
+                        </span>
+                    </button>
+
+                    <div x-show="showPromptChips" x-transition class="px-3 pb-3 pt-1 space-y-1.5 max-h-[40vh] overflow-y-auto bg-slate-50/70 border-t border-slate-100">
+                        <p class="text-[10px] text-slate-500 px-0.5">點擊膠囊可直接送出提問，或點右側「微調」帶入輸入框編輯：</p>
+                        <template x-for="chip in getCopilotPromptChips()" :key="chip.id">
+                            <div class="flex items-stretch gap-1">
+                                <button type="button"
+                                        @click="sendPromptChip(chip)"
+                                        :disabled="isChatLoading"
+                                        :title="chip.prompt"
+                                        class="flex-1 min-w-0 text-left px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-cyan-400 hover:bg-cyan-50/40 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed group">
+                                    <div class="flex items-center space-x-1.5 mb-0.5">
+                                        <span class="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-full border shrink-0"
+                                              :class="chip.badgeClass"
+                                              x-text="chip.icon + ' ' + chip.categoryLabel"></span>
+                                    </div>
+                                    <div class="text-[11px] font-medium text-slate-700 group-hover:text-cyan-900 leading-snug line-clamp-2"
+                                         x-text="chip.title"></div>
+                                </button>
+                                <button type="button"
+                                        @click="fillPromptChip(chip)"
+                                        :disabled="isChatLoading"
+                                        title="帶入輸入框微調後再送出"
+                                        class="px-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-400 hover:text-cyan-700 text-[10px] text-slate-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0 flex items-center justify-center">
+                                    微調
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
                 <!-- 對話歷史列表 -->
                 <div x-ref="copilotMessages" class="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 text-xs">
                     <div class="p-3 bg-white rounded-xl border border-slate-200 text-slate-700 shadow-sm">
-                        👋 醫師您好！我是 OsteoGuard 臨床決策助理。桌面版可一邊捲動對照左側表單與右側面板，一邊隨時提問：
+                        👋 醫師您好！我是 OsteoGuard 臨床決策助理。桌面版可一邊捲動對照左側表單與右側面板，一邊隨時提問，或直接點選上方「推薦提問」膠囊快速體驗：
                         <ul class="list-disc list-inside mt-1.5 space-y-0.5 text-slate-500">
-                            <li>健保 5.6 節加簽申報細節與防核扣要點</li>
-                            <li>脊椎螺釘鬆脫力學機制與骨水泥強化建議</li>
-                            <li>拔牙前 Prolia 停藥與反彈性骨折風險評估</li>
+                            <li>跨面向臨床推理（術式／換藥／健保 5.6 條文）</li>
+                            <li>病患白話衛教轉換與證據邊界驗證</li>
+                            <li>Prompt Injection 安全護欄攔截測試</li>
                         </ul>
                     </div>
 
@@ -790,15 +839,23 @@
                             </div>
                         </div>
                     </template>
+
+                    <!-- Copilot 思考中回饋 -->
+                    <div x-show="isChatLoading" class="text-left">
+                        <div class="inline-flex items-center space-x-2 px-3 py-2.5 rounded-xl bg-white border border-cyan-200 text-cyan-800 shadow-sm">
+                            <span class="w-3.5 h-3.5 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin shrink-0"></span>
+                            <span class="font-medium">Copilot 思考中...</span>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- 抽屜底部輸入框 -->
                 <div class="p-3 bg-white border-t border-slate-200 shrink-0">
                     <div class="flex items-center space-x-2">
-                        <input type="text" x-model="chatInput" @keyup.enter="sendChatMessage()" placeholder="請輸入臨床或健保法規問題..." 
-                               class="flex-1 text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500">
-                        <button @click="sendChatMessage()" class="bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2 rounded-lg text-xs font-semibold transition shrink-0">
-                            發送
+                        <input type="text" x-ref="copilotInput" x-model="chatInput" @keyup.enter="sendChatMessage()" :disabled="isChatLoading" placeholder="請輸入臨床或健保法規問題..." 
+                               class="flex-1 text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500 disabled:bg-slate-100 disabled:text-slate-400">
+                        <button @click="sendChatMessage()" :disabled="isChatLoading" class="bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-3 py-2 rounded-lg text-xs font-semibold transition shrink-0">
+                            <span x-text="isChatLoading ? '思考中...' : '發送'"></span>
                         </button>
                     </div>
                 </div>
@@ -814,7 +871,10 @@
             return {
                 presets: window.CLINICAL_PRESETS || {},
                 activePreset: 'case1',
+                isFormModified: false,
                 isLoading: false,
+                isChatLoading: false,
+                showPromptChips: true,
                 showAdvancedDxa: false,
                 openCopilotDrawer: false,
                 copiedSoap: false,
@@ -870,10 +930,47 @@
                 loadPreset(key) {
                     if (this.presets[key]) {
                         this.activePreset = key;
+                        this.isFormModified = false;
                         // 深層拷貝
                         this.form = JSON.parse(JSON.stringify(this.presets[key].data));
                         this.runAnalysis();
                     }
+                },
+
+                markFormModified() {
+                    this.isFormModified = true;
+                },
+
+                getCopilotContextLabel() {
+                    if (this.isFormModified || !this.presets[this.activePreset]) {
+                        return '自訂表單情境';
+                    }
+                    return this.presets[this.activePreset].label;
+                },
+
+                getCopilotPromptChips() {
+                    if (!this.isFormModified && this.activePreset && this.presets[this.activePreset]?.copilot_prompts) {
+                        return this.presets[this.activePreset].copilot_prompts;
+                    }
+                    if (typeof window.buildContextualCopilotPrompts === 'function') {
+                        return window.buildContextualCopilotPrompts(this.form);
+                    }
+                    return window.DEFAULT_COPILOT_PROMPTS || [];
+                },
+
+                sendPromptChip(chip) {
+                    if (!chip || !chip.prompt || this.isChatLoading) return;
+                    this.sendChatMessage(chip.prompt);
+                },
+
+                fillPromptChip(chip) {
+                    if (!chip || !chip.prompt || this.isChatLoading) return;
+                    this.chatInput = chip.prompt;
+                    this.$nextTick(() => {
+                        if (this.$refs.copilotInput) {
+                            this.$refs.copilotInput.focus();
+                        }
+                    });
                 },
 
                 async runAnalysis() {
@@ -1051,11 +1148,18 @@
                     });
                 },
 
-                async sendChatMessage() {
-                    if (!this.chatInput.trim()) return;
-                    const msg = this.chatInput.trim();
+                async sendChatMessage(overrideMessage = null) {
+                    if (this.isChatLoading) return;
+                    const isOverride = typeof overrideMessage === 'string';
+                    const msg = (isOverride ? overrideMessage : this.chatInput).trim();
+                    if (!msg) return;
+
                     this.chatHistory.push({ sender: 'user', text: msg });
-                    this.chatInput = '';
+                    if (!isOverride) {
+                        this.chatInput = '';
+                    }
+                    this.showPromptChips = false;
+                    this.isChatLoading = true;
                     this.scrollCopilotToBottom();
 
                     try {
@@ -1067,6 +1171,7 @@
                                 message: msg
                             })
                         });
+                        if (!res.ok) throw new Error('Copilot API 回應異常');
                         const data = await res.json();
                         this.chatHistory.push({
                             sender: 'bot',
@@ -1079,6 +1184,7 @@
                             text: '系統暫時無法處理您的問題，請稍後再試。'
                         });
                     } finally {
+                        this.isChatLoading = false;
                         this.scrollCopilotToBottom();
                     }
                 }
