@@ -1,0 +1,102 @@
+name: OsteoGuard CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - feat/web-dashboard
+  pull_request:
+    branches:
+      - main
+      - feat/web-dashboard
+
+jobs:
+  # ==============================================================================
+  # Job 1: CI 自動化測試 (Automated Testing)
+  # ==============================================================================
+  test:
+    name: Run Full Pytest Suite
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 檢出程式碼 (Checkout Code)
+        uses: actions/checkout@v4
+
+      - name: 設定 Python 環境 (Setup Python 3.12)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: 安裝相依套件 (Install Dependencies)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 執行模組一、模組二與 API 端到端測試 (Run Pytest)
+        env:
+          PYTHONPATH: .
+          LLM_PROVIDER: mock
+        run: |
+          pytest tests/ -v
+
+  # ==============================================================================
+  # Job 2: CD 自動化部署至 2GB Ubuntu VPS (PM2 + Nginx)
+  # 僅在測試通過且 push 至 main 或 feat/web-dashboard 時執行
+  # ==============================================================================
+  deploy:
+    name: Deploy to Ubuntu VPS (PM2)
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 透過 SSH 連線至 Ubuntu VPS 執行遠端部署
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            set -e
+            # 自動載入 NVM 與常見 Node / PM2 環境路徑
+            export NVM_DIR="$HOME/.nvm"
+            [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+            export PATH=$PATH:/usr/local/bin:/usr/bin:$HOME/.nvm/versions/node/$(ls $HOME/.nvm/versions/node 2>/dev/null | tail -n 1)/bin:$HOME/.npm-global/bin
+
+            echo "🚀 [1/5] 進入專案目錄: ${{ secrets.VPS_TARGET_DIR }}"
+            cd "${{ secrets.VPS_TARGET_DIR }}"
+
+            echo "📥 [2/5] 拉取最新程式碼 (分支: ${{ github.ref_name }})"
+            git fetch origin
+            git checkout "${{ github.ref_name }}"
+            git pull origin "${{ github.ref_name }}"
+
+            echo "📦 [3/5] 更新輕量線上推論相依套件 (requirements-prod.txt, --no-cache-dir)"
+            if [ ! -d "venv" ]; then
+              python3 -m venv venv
+            fi
+            source venv/bin/activate
+            pip install --no-cache-dir --upgrade pip
+            pip install --no-cache-dir -r requirements-prod.txt
+
+            echo "🔄 [4/5] 透過 PM2 重新啟動 OsteoGuard CDSS 服務 (確保套用最新 port 與參數)"
+            pm2 delete osteoguard-cdss || true
+            pm2 start ecosystem.config.js --update-env
+            pm2 save
+
+            echo "🩺 [5/5] 部署後健康檢查 (/api/health)"
+            for i in $(seq 1 12); do
+              if curl -fsS http://127.0.0.1:12000/api/health; then
+                echo ""
+                echo "✅ 部署完成！OsteoGuard AI Agent 已成功上線！"
+                exit 0
+              fi
+              echo "等待服務啟動中 ($i/12)..."
+              sleep 2
+            done
+
+            echo "❌ 健康檢查失敗，輸出最後 50 行 PM2 日誌："
+            pm2 logs osteoguard-cdss --lines 50 --nostream || true
+            exit 1

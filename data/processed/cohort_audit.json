@@ -1,0 +1,77 @@
+{
+  "dataset": "NHANES 2017–March 2020 Pre-Pandemic",
+  "target_definition": "OSQ060 (1=Yes -> 1, 2=No -> 0; self-reported doctor-told osteoporosis)",
+  "counts": {
+    "p_dxxfem_raw": 4593,
+    "valid_dxa_scan_dxafmrst_1": 3545,
+    "age_50_plus_after_join": 3545,
+    "final_valid_osq060_cohort": 3530,
+    "positive_osq060_yes": 380,
+    "negative_osq060_no": 3150,
+    "positive_prevalence": 0.1076,
+    "complete_anthropometrics_subset": 3511
+  },
+  "features": {
+    "demographic": [
+      "age",
+      "gender_female",
+      "height_cm",
+      "weight_kg",
+      "bmi"
+    ],
+    "dxa_raw": [
+      "total_femur_bmd",
+      "total_femur_bmc",
+      "total_femur_area",
+      "femoral_neck_bmd",
+      "femoral_neck_bmc",
+      "femoral_neck_area",
+      "trochanter_bmd",
+      "intertrochanter_bmd"
+    ],
+    "derived_ratios": [
+      "neck_to_total_bmd_ratio",
+      "total_bmc_area_ratio",
+      "neck_bmc_area_ratio",
+      "trochanter_to_total_bmd_ratio"
+    ],
+    "all": [
+      "age",
+      "gender_female",
+      "height_cm",
+      "weight_kg",
+      "bmi",
+      "total_femur_bmd",
+      "total_femur_bmc",
+      "total_femur_area",
+      "femoral_neck_bmd",
+      "femoral_neck_bmc",
+      "femoral_neck_area",
+      "trochanter_bmd",
+      "intertrochanter_bmd",
+      "neck_to_total_bmd_ratio",
+      "total_bmc_area_ratio",
+      "neck_bmc_area_ratio",
+      "trochanter_to_total_bmd_ratio"
+    ]
+  },
+  "missing_counts": {
+    "age": 0,
+    "gender_female": 0,
+    "height_cm": 18,
+    "weight_kg": 12,
+    "bmi": 19,
+    "total_femur_bmd": 0,
+    "total_femur_bmc": 0,
+    "total_femur_area": 0,
+    "femoral_neck_bmd": 1,
+    "femoral_neck_bmc": 0,
+    "femoral_neck_area": 0,
+    "trochanter_bmd": 1,
+    "intertrochanter_bmd": 0,
+    "neck_to_total_bmd_ratio": 1,
+    "total_bmc_area_ratio": 0,
+    "neck_bmc_area_ratio": 0,
+    "trochanter_to_total_bmd_ratio": 1
+  }
+}

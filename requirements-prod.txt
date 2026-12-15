@@ -1,0 +1,28 @@
+# ==============================================================================
+# OsteoGuard AI Agent — 線上推論與 Web 服務輕量相依清單 (2GB RAM VPS 專用)
+# 僅保留 FastAPI、ML/SHAP 線上推論與 LLM Copilot 必備套件，
+# 排除離線訓練專用之 xgboost、pyreadstat 與測試工具 pytest，大幅降低 VPS 記憶體與安裝時間。
+# ==============================================================================
+
+# Web 服務與 API 框架
+fastapi>=0.110.0
+uvicorn[standard]>=0.28.0
+jinja2>=3.1.3
+pydantic>=2.6.0
+python-multipart>=0.0.9
+aiofiles>=23.2.1
+
+# 線上推論、SHAP 可解釋性與曆月計算
+pandas>=2.2.0
+numpy>=1.26.0
+scipy>=1.12.0
+scikit-learn>=1.4.0
+shap>=0.45.0
+joblib>=1.3.2
+python-dateutil>=2.9.0
+
+# LLM Copilot 與環境變數
+python-dotenv>=1.0.1
+openai>=1.14.0
+google-genai>=0.1.0
+httpx>=0.27.0
