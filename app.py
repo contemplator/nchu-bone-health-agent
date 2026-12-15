@@ -2,6 +2,7 @@
 OsteoGuard AI Agent — 臨床決策支援系統 (CDSS) FastAPI 主應用程式
 專為骨科與神經外科醫師設計之端到端骨鬆智慧代理人
 """
+import hashlib
 import os
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -44,6 +45,16 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 
+def _static_asset_version(rel_path: str) -> str:
+    """回傳靜態資源內容的短雜湊值，避免 CDN / 瀏覽器快取舊版前端腳本。"""
+    full_path = os.path.join(STATIC_DIR, rel_path)
+    try:
+        with open(full_path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()[:10]
+    except OSError:
+        return "dev"
+
+
 # ==============================================================================
 # 頁面與 API 路由 (Routes)
 # ==============================================================================
@@ -66,7 +77,10 @@ async def serve_dashboard(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={"app_name": "OsteoGuard AI Agent"}
+        context={
+            "app_name": "OsteoGuard AI Agent",
+            "presets_version": _static_asset_version("js/presets.js"),
+        },
     )
 
 

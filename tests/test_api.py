@@ -44,6 +44,7 @@ def test_home_page():
     assert "fillPromptChip(chip)" in response.text
     assert "markFormModified()" in response.text
     assert "Copilot 思考中..." in response.text
+    assert "/static/js/presets.js?v=" in response.text
 
 
 def test_website_icons_served():
