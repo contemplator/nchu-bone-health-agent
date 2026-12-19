@@ -35,9 +35,11 @@ from src.schemas import (
 )
 from src.sequential_therapy import DRUG_INTERVAL_MONTHS, add_calendar_months
 from src.tools import (
+    TOOL_SPECS,
     execute_tool,
     generate_trace_id,
     get_openai_tools_schema,
+    get_tool_definitions,
     record_security_block,
 )
 
@@ -550,13 +552,147 @@ def _plan_tool_calls_deterministic(
     return planned
 
 
+def _build_gemini_tools_spec_text() -> str:
+    """為 Gemini 結構化工具規劃器提供精準白名單工具與必填欄位規格，避免模型猜測欄位名。"""
+    specs: List[Dict[str, Any]] = []
+    for tool in get_tool_definitions():
+        if tool.name == "run_cdss_analysis":
+            params: Dict[str, Any] = {
+                "type": "object",
+                "properties": {"use_current_case": {"type": "boolean"}},
+                "required": ["use_current_case"],
+            }
+        else:
+            params = tool.input_schema
+        specs.append(
+            {
+                "name": tool.name,
+                "permission": tool.permission,
+                "requires_hitl": tool.requires_hitl,
+                "description": tool.description,
+                "parameters": params,
+            }
+        )
+    return json.dumps(specs, ensure_ascii=False)
+
+
+def _normalize_llm_tool_args(
+    name: str,
+    raw_args: Dict[str, Any],
+    *,
+    case: PatientCaseRequest,
+    inferred_last_dose: Optional[Tuple[str, str]] = None,
+) -> Dict[str, Any]:
+    """正規化常見 LLM 參數別名，同時維持嚴格 Pydantic 驗證，不捏造任何臨床數值。"""
+    args = dict(raw_args or {})
+
+    if name == "get_patient_case":
+        if "patient_id" not in args:
+            args["patient_id"] = case.patient_id
+        return args
+
+    if name == "run_cdss_analysis":
+        if "case_payload" not in args:
+            return {"case_payload": case.model_dump()}
+        return args
+
+    if name == "update_medication_date":
+        args.setdefault("patient_id", case.patient_id)
+        if "drug" not in args:
+            for alias in ("medication", "medication_name", "drug_name"):
+                if alias in args and args[alias]:
+                    args["drug"] = args.pop(alias)
+                    break
+        if "last_dose_date" not in args:
+            for alias in ("medication_date", "injection_date", "dose_date", "date"):
+                if alias in args and args[alias]:
+                    args["last_dose_date"] = args.pop(alias)
+                    break
+        # 將常見別名（例如保骼麗）轉為核准藥名
+        if isinstance(args.get("drug"), str):
+            canonical = _extract_drug(args["drug"])
+            if canonical:
+                args["drug"] = canonical
+        return {
+            k: v
+            for k, v in args.items()
+            if k in ("patient_id", "drug", "last_dose_date", "first_dose_date")
+        }
+
+    if name == "schedule_followup_reminder":
+        args.setdefault("patient_id", case.patient_id)
+        if "due_date" not in args:
+            for alias in ("reminder_date", "followup_date", "scheduled_date", "date"):
+                if alias in args and args[alias]:
+                    args["due_date"] = args.pop(alias)
+                    break
+        # 若 LLM 傳回 interval_months 且同輪已知新施打日，以確定性曆月加法換算精確 due_date
+        if "due_date" not in args and inferred_last_dose is not None:
+            drug_name, last_dt_str = inferred_last_dose
+            months = args.get("interval_months") or DRUG_INTERVAL_MONTHS.get(drug_name)
+            if isinstance(months, int) and months > 0:
+                try:
+                    base_dt = datetime.strptime(last_dt_str, "%Y-%m-%d").date()
+                    args["due_date"] = add_calendar_months(base_dt, months).isoformat()
+                except ValueError:
+                    pass
+        if isinstance(args.get("channel"), str):
+            args["channel"] = _extract_channel(args["channel"])
+        else:
+            args.setdefault("channel", "LINE")
+        return {
+            k: v
+            for k, v in args.items()
+            if k in ("patient_id", "due_date", "channel", "note")
+        }
+
+    return args
+
+
+def _validate_llm_tool_plan(
+    raw_calls: List[Tuple[str, Dict[str, Any]]],
+    *,
+    case: PatientCaseRequest,
+) -> Optional[List[Tuple[str, Dict[str, Any]]]]:
+    """
+    預檢 LLM 規劃之工具呼叫清單：
+    - 非白名單工具直接原樣保留（交由 execute_tool 攔截並寫入安全稽核日誌）。
+    - 白名單工具若經正規化後仍無法通過 Pydantic 驗證，回傳 None 以無縫降級至確定性規劃器。
+    """
+    validated_calls: List[Tuple[str, Dict[str, Any]]] = []
+    inferred_last_dose: Optional[Tuple[str, str]] = None
+
+    for name, raw_args in raw_calls:
+        if name not in TOOL_SPECS:
+            validated_calls.append((name, raw_args))
+            continue
+
+        norm_args = _normalize_llm_tool_args(
+            name,
+            raw_args,
+            case=case,
+            inferred_last_dose=inferred_last_dose,
+        )
+        try:
+            TOOL_SPECS[name]["input_model"].model_validate(norm_args)
+        except Exception as exc:
+            logger.warning("LLM 工具呼叫 '%s' 參數不符合 Schema（%s），降級至確定性工具規劃器。", name, exc)
+            return None
+
+        if name == "update_medication_date":
+            inferred_last_dose = (str(norm_args["drug"]), str(norm_args["last_dose_date"]))
+        validated_calls.append((name, norm_args))
+
+    return validated_calls or None
+
+
 def _plan_tool_calls_via_llm(
     case: PatientCaseRequest,
     message: str,
 ) -> Optional[List[Tuple[str, Dict[str, Any]]]]:
     """
     若環境已設定 OpenAI / Gemini API Key，嘗試透過原生 Tool Calling / 結構化工具規劃取得呼叫清單；
-    任何異常或未回傳工具時自動降級至確定性規劃器。
+    任何異常或參數不符合 Schema 時自動降級至確定性規劃器。
     """
     status = get_llm_status()
     provider = status["provider"]
@@ -564,12 +700,17 @@ def _plan_tool_calls_via_llm(
         return None
 
     timeout_sec = _get_llm_timeout_seconds()
+    today_str = date.today().isoformat()
     system_prompt = (
         "你是 OsteoGuard AI 臨床系統工具編排器。僅能從白名單工具中選擇呼叫："
-        "get_patient_case, update_medication_date, run_cdss_analysis, schedule_followup_reminder。"
-        f"目前開啟中的病患編號為 {case.patient_id}，目前用藥為 {case.medication_history.current_drug}。"
-        "若使用者未指定 patient_id，請預設使用目前病患編號。"
-        "嚴禁捏造數值或繞過 HITL 確認機制。"
+        "get_patient_case, update_medication_date, run_cdss_analysis, schedule_followup_reminder。\n"
+        f"今天日期為 {today_str}；目前開啟中的病患編號為 {case.patient_id}，"
+        f"目前用藥為 {case.medication_history.current_drug}，"
+        f"最近施打日期為 {case.medication_history.last_dose_date or '未填寫'}。\n"
+        "若使用者未指定 patient_id，請預設使用目前病患編號。\n"
+        "用藥週期規則：Prolia 每 6 個月、Evenity / Forteo 每 1 個月、Aclasta 每 12 個月；"
+        "排定回診提醒時，due_date 必須為精確 YYYY-MM-DD 日期（例如 Prolia 於 2026-06-01 施打則 due_date 為 2026-12-01）。\n"
+        "嚴禁捏造檢驗數值或繞過 HITL 確認機制。"
     )
 
     if provider == "openai":
@@ -597,21 +738,24 @@ def _plan_tool_calls_via_llm(
             calls: List[Tuple[str, Dict[str, Any]]] = []
             for tc in msg_obj.tool_calls:
                 args = json.loads(tc.function.arguments or "{}")
-                if tc.function.name == "run_cdss_analysis" and "case_payload" not in args:
-                    args = {"case_payload": case.model_dump()}
                 calls.append((tc.function.name, args))
-            return calls or None
+            return _validate_llm_tool_plan(calls, case=case)
         except Exception as exc:
             logger.warning("OpenAI Tool Calling 規劃失敗，降級至確定性工具規劃器：%s", exc)
             return None
 
     if provider == "gemini":
-        # 透過結構化 JSON 讓 Gemini 產出白名單工具呼叫計畫（相容不同 google-genai 版本）
+        # 注入完整白名單工具 JSON Schema，確保 Gemini 輸出精準參數鍵名與型別
+        tools_spec_json = _build_gemini_tools_spec_text()
         planner_prompt = (
-            f"{system_prompt}\n"
-            "請輸出 JSON 物件：{\"tool_calls\": [{\"name\": \"...\", \"arguments\": {...}}]}。"
+            f"{system_prompt}\n\n"
+            f"白名單工具與嚴格參數規格（JSON Schema）：\n{tools_spec_json}\n\n"
+            "請嚴格依照上述每個工具的 parameters 欄位名稱輸出 JSON 物件："
+            "{\"tool_calls\": [{\"name\": \"...\", \"arguments\": {...}}]}。\n"
+            "重要：update_medication_date 必須使用鍵名 patient_id、drug、last_dose_date；"
+            "schedule_followup_reminder 必須使用鍵名 patient_id、due_date (YYYY-MM-DD)、channel；"
+            "run_cdss_analysis 請填 {\"use_current_case\": true}。"
             "若不需呼叫任何工具請輸出 {\"tool_calls\": []}。"
-            "呼叫 run_cdss_analysis 時可僅填 {\"use_current_case\": true}。"
         )
         llm_res = _call_llm_json(planner_prompt, f"醫師指令：{message}")
         if not llm_res or not isinstance(llm_res.get("tool_calls"), list):
@@ -622,10 +766,8 @@ def _plan_tool_calls_via_llm(
                 continue
             name = item["name"].strip()
             args = item.get("arguments") if isinstance(item.get("arguments"), dict) else {}
-            if name == "run_cdss_analysis" and "case_payload" not in args:
-                args = {"case_payload": case.model_dump()}
             calls.append((name, args))
-        return calls or None
+        return _validate_llm_tool_plan(calls, case=case)
 
     return None
 
