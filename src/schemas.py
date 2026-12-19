@@ -2,7 +2,7 @@
 OsteoGuard AI Agent — Pydantic 資料契約與型別定義 (Schemas)
 嚴格對齊 plan/README.md 之系統標準規範
 """
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -167,6 +167,89 @@ class EvidenceCitation(BaseModel):
     injection_sanitized: bool = Field(False, description="該片段是否曾攔截並淨化潛在注入語句")
 
 
+# ==============================================================================
+# Tool Calling / MCP 與 HITL 確認物件 (Tool & Audit Models)
+# ==============================================================================
+
+class ToolSchemaDefinition(BaseModel):
+    name: str = Field(..., description="白名單工具名稱")
+    description: str = Field(..., description="工具臨床用途說明")
+    permission: str = Field(..., description="權限分級：read | write")
+    requires_hitl: bool = Field(..., description="是否強制要求醫師／個管師 Human-in-the-Loop 確認")
+    input_schema: Dict[str, Any] = Field(default_factory=dict, description="JSON Schema 輸入驗證規格")
+
+
+class ToolCallTrace(BaseModel):
+    tool_name: str = Field(..., description="呼叫之白名單工具名稱")
+    permission: str = Field(..., description="權限分級：read | write")
+    status: str = Field(..., description="執行狀態：executed | pending_confirmation | rejected | blocked | error")
+    arguments: Dict[str, Any] = Field(default_factory=dict, description="驗證後之工具參數")
+    result_summary: str = Field("", description="工具執行摘要")
+    trace_id: str = Field(..., description="單次追蹤編號")
+    action_id: Optional[str] = Field(None, description="寫入類工具產生之待確認操作編號")
+
+
+class PendingToolAction(BaseModel):
+    action_id: str = Field(..., description="待確認變更卡片唯一編號")
+    trace_id: str = Field(..., description="關聯之操作追蹤編號")
+    tool_name: str = Field(..., description="待執行之寫入類工具名稱")
+    permission: str = Field("write", description="權限分級（固定為 write）")
+    status: str = Field("pending", description="確認狀態：pending | approved_and_executed | rejected")
+    patient_id: str = Field(..., description="目標病患編號")
+    title: str = Field(..., description="確認卡片標題")
+    summary: str = Field(..., description="變更內容摘要說明")
+    arguments: Dict[str, Any] = Field(default_factory=dict, description="待寫入之結構化參數")
+    preview_diff: Dict[str, Any] = Field(default_factory=dict, description="變更前後對照預覽")
+    created_at_local: str = Field(..., description="建立時間 (UTC+8)")
+
+
+class FollowupReminder(BaseModel):
+    reminder_id: str = Field(..., description="回診提醒編號")
+    patient_id: str = Field(..., description="病患編號")
+    due_date: str = Field(..., description="排定回診／提醒日期 (YYYY-MM-DD)")
+    channel: str = Field(..., description="通知管道：LINE | SMS | Phone | App | Clinic_Counter")
+    note: str = Field("", description="回診提醒備註")
+    status: str = Field("scheduled", description="提醒狀態：scheduled")
+    trace_id: str = Field(..., description="關聯追蹤編號")
+    created_at_local: str = Field(..., description="建立時間 (UTC+8)")
+    confirmed_by: str = Field(..., description="確認簽核人員")
+
+
+class AuditLogEntry(BaseModel):
+    log_id: str = Field(..., description="稽核紀錄編號")
+    trace_id: str = Field(..., description="推理與操作追蹤編號")
+    timestamp_utc: str = Field(..., description="UTC ISO-8601 時間戳記")
+    timestamp_local: str = Field(..., description="台灣時間 (UTC+8) 時間戳記")
+    tool_name: str = Field(..., description="工具名稱或安全事件代碼")
+    permission: str = Field(..., description="read | write | security")
+    status: str = Field(..., description="executed | pending_confirmation | approved_and_executed | rejected | blocked | error")
+    patient_id: str = Field(..., description="個案編號")
+    arguments: Dict[str, Any] = Field(default_factory=dict, description="操作參數快照")
+    reviewer_name: Optional[str] = Field(None, description="HITL 確認人員姓名／職稱")
+    summary: str = Field("", description="稽核摘要")
+
+
+class ToolConfirmRequest(BaseModel):
+    action_id: str = Field(..., description="待確認卡片 action_id")
+    decision: str = Field(..., description="審核決定：approve | reject")
+    reviewer_name: str = Field("主治醫師／個管師", description="確認簽核人員")
+    current_patient_case: Optional[PatientCaseRequest] = Field(
+        None, description="前端目前表單個案資料（作為更新基準）"
+    )
+
+
+class ToolConfirmResponse(BaseModel):
+    action_id: str
+    trace_id: str
+    tool_name: str
+    status: str
+    message: str
+    updated_patient_case: Optional[PatientCaseRequest] = None
+    updated_cdss_result: Optional[CDSSResponse] = None
+    scheduled_reminder: Optional[FollowupReminder] = None
+    audit_log: AuditLogEntry
+
+
 class CopilotChatRequest(BaseModel):
     patient_case: PatientCaseRequest
     message: str = Field(..., description="醫師提問內容")
@@ -178,4 +261,9 @@ class CopilotChatResponse(BaseModel):
     sources: List[str] = Field(default_factory=list, description="參考法規或指引來源依據")
     retrieval_status: str = Field("ok", description="版本化 RAG 檢索狀態：ok | source_unverified | blocked")
     evidence_citations: List[EvidenceCitation] = Field(default_factory=list, description="核准來源版本化引用明細")
+    trace_id: Optional[str] = Field(None, description="本次對話／工具呼叫追蹤編號")
+    tool_calls: List[ToolCallTrace] = Field(default_factory=list, description="本次對話觸發之工具呼叫紀錄")
+    pending_actions: List[PendingToolAction] = Field(default_factory=list, description="待醫師／個管師 HITL 確認之寫入變更卡片")
+    updated_patient_case: Optional[PatientCaseRequest] = Field(None, description="工具操作後最新個案資料（同步左側表單）")
+    updated_cdss_result: Optional[CDSSResponse] = Field(None, description="重新執行 CDSS 分析後之最新結果（同步刷新 O1–O4 面板）")
 

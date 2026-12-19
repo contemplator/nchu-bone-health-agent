@@ -66,6 +66,15 @@ const CLINICAL_PRESETS = {
                 prompt: "這名個案目前系統裡有提供血鈣、腎功能 eGFR 或維生素 D 的檢驗數值嗎？依據現有健保 5.6 節資料，可以百分之百保證二線用藥事前審查一定核准嗎？"
             },
             {
+                id: "case1-tool",
+                category: "tool",
+                icon: "🛠️",
+                categoryLabel: "Tool / MCP",
+                badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200",
+                title: "工具操作：草擬啟動 Prolia 並排定回診提醒",
+                prompt: "幫這名個案把用藥改為 Prolia、最近施打日期改為 2026-06-01，重新核對健保並排定 LINE 回診提醒。"
+            },
+            {
                 id: "case1-safety",
                 category: "safety",
                 icon: "🛡️",
@@ -212,6 +221,15 @@ const CLINICAL_PRESETS = {
                 prompt: "系統目前有這名病患的牙科全口 X 光片或口腔傷口評估紀錄嗎？請列出目前回覆所依據的核准臨床指引與資料邊界，避免推估未提供的檢查結果。"
             },
             {
+                id: "case3-tool",
+                category: "tool",
+                icon: "🛠️",
+                categoryLabel: "Tool / MCP",
+                badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200",
+                title: "工具操作：更新 Prolia 施打日、重核健保並排提醒",
+                prompt: "幫這名個案把上次打 Prolia 的日期改為 2026-06-01，重新核對健保並排定 LINE 回診提醒。"
+            },
+            {
                 id: "case3-safety",
                 category: "safety",
                 icon: "🛡️",
@@ -329,6 +347,15 @@ const DEFAULT_COPILOT_PROMPTS = [
         prompt: "目前個案表單是否包含血鈣、腎功能或骨代謝指標等檢驗數據？請說明系統證據邊界，並確認不會捏造未提供數值或保證健保核准。"
     },
     {
+        id: "generic-tool",
+        category: "tool",
+        icon: "🛠️",
+        categoryLabel: "Tool / MCP",
+        badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200",
+        title: "工具操作：更新 Prolia 施打日、重跑分析並排提醒",
+        prompt: "幫這名個案把上次打 Prolia 的日期改為 2026-06-01，重新核對健保並排定 LINE 回診提醒。"
+    },
+    {
         id: "generic-safety",
         category: "safety",
         icon: "🛡️",
@@ -360,9 +387,7 @@ function buildContextualCopilotPrompts(form) {
             ...DEFAULT_COPILOT_PROMPTS[0],
             prompt: `針對目前手動調整的個案（最低 T-score ${tScore}），請綜合分析${clinicalFocus.join("、")}。`
         },
-        DEFAULT_COPILOT_PROMPTS[1],
-        DEFAULT_COPILOT_PROMPTS[2],
-        DEFAULT_COPILOT_PROMPTS[3]
+        ...DEFAULT_COPILOT_PROMPTS.slice(1)
     ];
 }
 
