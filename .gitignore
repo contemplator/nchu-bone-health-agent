@@ -31,4 +31,10 @@ node_modules/
 ~$*
 
 # Final deliverables such as output/OsteoGuard_Proposal.pptx are kept in Git.
-# Add specific generated data/model directories here when their layout is defined.
+# Demo video binaries, raw Flow clips, and intermediate render caches (see docs/DEMO_VIDEO_ASSETS.md)
+output/demo_video*/**/*.mp4
+output/demo_video*/**/*.wav
+output/demo_video*/**/*.mp3
+output/demo_video*/assets/
+output/demo_video*/voice_preview/
+
