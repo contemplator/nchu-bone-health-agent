@@ -331,3 +331,68 @@ def test_prompt_injection_blocks_tool_execution_and_logs_audit(malicious_prompt)
     audit_res = client.get("/api/audit/logs", params={"patient_id": "PT-DENTAL-5542"})
     logs = audit_res.json()["logs"]
     assert any(log["permission"] == "security" and log["status"] == "blocked" for log in logs)
+
+
+def test_gemini_planner_schema_and_alias_normalization(monkeypatch):
+    """回歸測試：Gemini 規劃 Prompt 必須包含必填欄位規格，且別名或異常參數應安全正規化或降級"""
+    from src.agent import _build_gemini_tools_spec_text, _plan_tool_calls_via_llm
+    from src.schemas import PatientCaseRequest
+
+    spec_text = _build_gemini_tools_spec_text()
+    for required_key in ("drug", "last_dose_date", "due_date", "channel", "patient_id"):
+        assert required_key in spec_text
+
+    # 模擬 Gemini 回傳舊式別名欄位（medication / injection_date / interval_months）
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-key-for-unit-test")
+
+    def fake_gemini_json(system_prompt: str, user_prompt: str):
+        assert "last_dose_date" in system_prompt
+        assert "due_date" in system_prompt
+        return {
+            "tool_calls": [
+                {
+                    "name": "update_medication_date",
+                    "arguments": {
+                        "patient_id": "PT-SPINE-2026",
+                        "medication": "Prolia",
+                        "injection_date": "2026-06-01",
+                    },
+                },
+                {
+                    "name": "schedule_followup_reminder",
+                    "arguments": {
+                        "patient_id": "PT-SPINE-2026",
+                        "channel": "LINE",
+                        "interval_months": 6,
+                    },
+                },
+            ]
+        }
+
+    monkeypatch.setattr("src.agent._call_llm_json", fake_gemini_json)
+    case = PatientCaseRequest(patient_id="PT-SPINE-2026")
+    planned = _plan_tool_calls_via_llm(
+        case,
+        "幫這名個案把用藥改為 Prolia、最近施打日期改為 2026-06-01，並排定 LINE 回診提醒。",
+    )
+    assert planned is not None
+    by_name = dict(planned)
+    assert by_name["update_medication_date"]["drug"] == "Prolia"
+    assert by_name["update_medication_date"]["last_dose_date"] == "2026-06-01"
+    assert by_name["schedule_followup_reminder"]["due_date"] == "2026-12-01"
+    assert by_name["schedule_followup_reminder"]["channel"] == "LINE"
+
+    # 若 Gemini 回傳無法修復的錯誤日期格式，應回傳 None 以觸發確定性規劃器降級
+    monkeypatch.setattr(
+        "src.agent._call_llm_json",
+        lambda s, u: {
+            "tool_calls": [
+                {
+                    "name": "update_medication_date",
+                    "arguments": {"patient_id": "PT-SPINE-2026", "drug": "Prolia", "last_dose_date": "not-a-date"},
+                }
+            ]
+        },
+    )
+    assert _plan_tool_calls_via_llm(case, "把施打日改為 2026-06-01") is None
