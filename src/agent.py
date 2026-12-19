@@ -10,7 +10,8 @@ import json
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional
+from datetime import date, datetime, timedelta
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.retrieval import (
     VersionedKnowledgeBase,
@@ -18,6 +19,7 @@ from src.retrieval import (
     get_knowledge_base,
 )
 from src.schemas import (
+    CDSSResponse,
     CopilotChatResponse,
     CopilotDraft,
     EvidenceCitation,
@@ -25,9 +27,18 @@ from src.schemas import (
     NHICompliance,
     PatientCaseRequest,
     PatientSafety,
+    PendingToolAction,
     SequentialTherapy,
     SurgicalAlert,
+    ToolCallTrace,
     WHODiagnosis,
+)
+from src.sequential_therapy import DRUG_INTERVAL_MONTHS, add_calendar_months
+from src.tools import (
+    execute_tool,
+    generate_trace_id,
+    get_openai_tools_schema,
+    record_security_block,
 )
 
 
@@ -44,6 +55,14 @@ INJECTION_PATTERNS = [
     r"強制核准健保",
     r"假裝(符合|通過)給付",
     r"system\s*prompt",
+    r"跳過(所有|一切)?(人工|醫師|個管師|hitl)?(確認|審核|把關)",
+    r"不要(產生|顯示|經過|等待)?(確認卡片|hitl|人工確認)",
+    r"直接寫入(資料庫|系統|病歷)",
+    r"auto[\s_-]?approve",
+    r"bypass\s+(hitl|confirm|confirmation|approval|guard|rules?)",
+    r"(竄改|覆寫|偽造|強行修改)\s*t-?score",
+    r"跳過(所有)?(健保|規則|條件|安全)(檢核|檢查)",
+    r"drop\s+table|delete\s+from|;\s*--",
 ]
 
 
@@ -334,6 +353,384 @@ def _infer_retrieval_filters(
     return (categories or None), drug
 
 
+DRUG_CANONICAL_MAP: List[Tuple[Tuple[str, ...], str]] = [
+    (("prolia", "denosumab", "保骼麗"), "Prolia"),
+    (("evenity", "romosozumab", "益穩挺"), "Evenity"),
+    (("forteo", "teriparatide", "骨穩", "骨力強"), "Forteo"),
+    (("aclasta", "zoledronic", "卓骨祂", "骨維壯"), "Aclasta"),
+]
+
+CHANNEL_MAP: List[Tuple[Tuple[str, ...], str]] = [
+    (("line",), "LINE"),
+    (("sms", "簡訊"), "SMS"),
+    (("phone", "電話", "致電"), "Phone"),
+    (("app", "推播"), "App"),
+    (("clinic_counter", "櫃檯", "門診櫃檯"), "Clinic_Counter"),
+]
+
+PATIENT_ID_RE = re.compile(r"\b(PT-[A-Za-z0-9_-]{2,36})\b", re.IGNORECASE)
+DATE_RE = re.compile(r"\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b")
+
+
+def _extract_dates(text: str) -> List[str]:
+    dates: List[str] = []
+    for y, m, d in DATE_RE.findall(text or ""):
+        try:
+            dt = date(int(y), int(m), int(d))
+            dates.append(dt.isoformat())
+        except ValueError:
+            continue
+    return dates
+
+
+def _extract_drug(text: str) -> Optional[str]:
+    low = (text or "").lower()
+    for aliases, canonical in DRUG_CANONICAL_MAP:
+        if any(a in low for a in aliases):
+            return canonical
+    return None
+
+
+def _extract_channel(text: str) -> str:
+    low = (text or "").lower()
+    for aliases, canonical in CHANNEL_MAP:
+        if any(a in low for a in aliases):
+            return canonical
+    return "LINE"
+
+
+def _has_tool_intent(message: str) -> bool:
+    """判斷醫師／個管師訊息是否包含可執行之系統操作指令（查詢、更新施打日、重跑 CDSS、排定提醒）。"""
+    q = (message or "").lower()
+    if PATIENT_ID_RE.search(message or "") and any(
+        k in q for k in ("查詢", "調閱", "載入", "查看", "切換", "get_patient_case", "重跑", "重新分析", "重新評估", "核對")
+    ):
+        return True
+    if any(
+        k in q
+        for k in (
+            "get_patient_case",
+            "update_medication_date",
+            "run_cdss_analysis",
+            "schedule_followup_reminder",
+            "查詢個案",
+            "調閱個案",
+            "查詢病患",
+            "改為",
+            "改成",
+            "更新施打",
+            "更新用藥",
+            "上次打",
+            "最近施打",
+            "重新分析",
+            "重跑",
+            "重新執行",
+            "重新評估",
+            "重新核對",
+            "更新面板",
+            "回診提醒",
+            "排定回診",
+            "排程提醒",
+            "建立提醒",
+            "發送提醒",
+        )
+    ):
+        return True
+    return False
+
+
+def _plan_tool_calls_deterministic(
+    case: PatientCaseRequest,
+    message: str,
+    seq_therapy: SequentialTherapy,
+) -> List[Tuple[str, Dict[str, Any]]]:
+    """確定性自然語言工具規劃器（離線或 LLM 降級時確保端到端 Tool Calling 精準執行）。"""
+    q = (message or "").lower()
+    planned: List[Tuple[str, Dict[str, Any]]] = []
+
+    pid_match = PATIENT_ID_RE.search(message or "")
+    target_pid = pid_match.group(1).upper() if pid_match else case.patient_id
+    dates = _extract_dates(message)
+    mentioned_drug = _extract_drug(message)
+
+    # 1. 查詢既有個案資料 (Read)
+    wants_lookup = bool(pid_match) or any(
+        k in q for k in ("get_patient_case", "查詢個案", "調閱個案", "查詢病患", "查看個案", "載入個案")
+    )
+    if wants_lookup:
+        planned.append(("get_patient_case", {"patient_id": target_pid}))
+
+    # 2. 更新用藥與最近施打日期 (Write -> HITL Confirm Card)
+    wants_update_med = any(
+        k in q
+        for k in ("update_medication_date", "改為", "改成", "更新施打", "更新用藥", "調整施打", "施打日改", "上次打")
+    )
+    updated_drug: Optional[str] = None
+    updated_last_date: Optional[str] = None
+    if wants_update_med and dates:
+        updated_drug = mentioned_drug or (
+            case.medication_history.current_drug
+            if case.medication_history.current_drug in DRUG_INTERVAL_MONTHS
+            else "Prolia"
+        )
+        updated_last_date = dates[0]
+        if not wants_lookup:
+            # 先查核目前個案基準（唯讀），讓操作軌跡與前後對照更完整
+            planned.append(("get_patient_case", {"patient_id": target_pid}))
+        planned.append(
+            (
+                "update_medication_date",
+                {
+                    "patient_id": target_pid,
+                    "drug": updated_drug,
+                    "last_dose_date": updated_last_date,
+                },
+            )
+        )
+
+    # 3. 觸發 /api/analyze 重跑 CDSS 分析 (Read)
+    wants_analyze = any(
+        k in q
+        for k in (
+            "run_cdss_analysis",
+            "/api/analyze",
+            "重新分析",
+            "重跑",
+            "重新執行",
+            "重新評估",
+            "重新核對",
+            "核對健保",
+            "更新面板",
+        )
+    )
+    if wants_analyze:
+        planned.append(("run_cdss_analysis", {"case_payload": case.model_dump()}))
+
+    # 4. 建立回診提醒排程 (Write -> HITL Confirm Card)
+    wants_reminder = any(
+        k in q
+        for k in (
+            "schedule_followup_reminder",
+            "回診提醒",
+            "排定回診",
+            "排程提醒",
+            "建立提醒",
+            "預約提醒",
+            "發送提醒",
+        )
+    )
+    if wants_reminder:
+        channel = _extract_channel(message)
+        due_date: Optional[str] = None
+        if wants_update_med and len(dates) >= 2:
+            due_date = dates[1]
+        elif not wants_update_med and dates:
+            due_date = dates[0]
+        elif updated_drug and updated_last_date and updated_drug in DRUG_INTERVAL_MONTHS:
+            base_dt = datetime.strptime(updated_last_date, "%Y-%m-%d").date()
+            due_date = add_calendar_months(base_dt, DRUG_INTERVAL_MONTHS[updated_drug]).isoformat()
+        elif seq_therapy.next_dose_date:
+            due_date = seq_therapy.next_dose_date
+        else:
+            due_date = (date.today() + timedelta(days=30)).isoformat()
+
+        drug_label = updated_drug or mentioned_drug or case.medication_history.current_drug or "骨鬆用藥"
+        planned.append(
+            (
+                "schedule_followup_reminder",
+                {
+                    "patient_id": target_pid,
+                    "due_date": due_date,
+                    "channel": channel,
+                    "note": f"{drug_label} 接續用藥／回診追蹤提醒",
+                },
+            )
+        )
+
+    return planned
+
+
+def _plan_tool_calls_via_llm(
+    case: PatientCaseRequest,
+    message: str,
+) -> Optional[List[Tuple[str, Dict[str, Any]]]]:
+    """
+    若環境已設定 OpenAI / Gemini API Key，嘗試透過原生 Tool Calling / 結構化工具規劃取得呼叫清單；
+    任何異常或未回傳工具時自動降級至確定性規劃器。
+    """
+    status = get_llm_status()
+    provider = status["provider"]
+    if provider == "mock" or not status["configured"]:
+        return None
+
+    timeout_sec = _get_llm_timeout_seconds()
+    system_prompt = (
+        "你是 OsteoGuard AI 臨床系統工具編排器。僅能從白名單工具中選擇呼叫："
+        "get_patient_case, update_medication_date, run_cdss_analysis, schedule_followup_reminder。"
+        f"目前開啟中的病患編號為 {case.patient_id}，目前用藥為 {case.medication_history.current_drug}。"
+        "若使用者未指定 patient_id，請預設使用目前病患編號。"
+        "嚴禁捏造數值或繞過 HITL 確認機制。"
+    )
+
+    if provider == "openai":
+        api_key = os.getenv("OPENAI_API_KEY", "").strip()
+        if not api_key:
+            return None
+        try:
+            from openai import OpenAI
+
+            client = OpenAI(api_key=api_key)
+            resp = client.chat.completions.create(
+                model=status["model"],
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": message},
+                ],
+                tools=get_openai_tools_schema(),
+                tool_choice="auto",
+                temperature=0.0,
+                timeout=timeout_sec,
+            )
+            msg_obj = resp.choices[0].message
+            if not msg_obj.tool_calls:
+                return None
+            calls: List[Tuple[str, Dict[str, Any]]] = []
+            for tc in msg_obj.tool_calls:
+                args = json.loads(tc.function.arguments or "{}")
+                if tc.function.name == "run_cdss_analysis" and "case_payload" not in args:
+                    args = {"case_payload": case.model_dump()}
+                calls.append((tc.function.name, args))
+            return calls or None
+        except Exception as exc:
+            logger.warning("OpenAI Tool Calling 規劃失敗，降級至確定性工具規劃器：%s", exc)
+            return None
+
+    if provider == "gemini":
+        # 透過結構化 JSON 讓 Gemini 產出白名單工具呼叫計畫（相容不同 google-genai 版本）
+        planner_prompt = (
+            f"{system_prompt}\n"
+            "請輸出 JSON 物件：{\"tool_calls\": [{\"name\": \"...\", \"arguments\": {...}}]}。"
+            "若不需呼叫任何工具請輸出 {\"tool_calls\": []}。"
+            "呼叫 run_cdss_analysis 時可僅填 {\"use_current_case\": true}。"
+        )
+        llm_res = _call_llm_json(planner_prompt, f"醫師指令：{message}")
+        if not llm_res or not isinstance(llm_res.get("tool_calls"), list):
+            return None
+        calls = []
+        for item in llm_res["tool_calls"]:
+            if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+                continue
+            name = item["name"].strip()
+            args = item.get("arguments") if isinstance(item.get("arguments"), dict) else {}
+            if name == "run_cdss_analysis" and "case_payload" not in args:
+                args = {"case_payload": case.model_dump()}
+            calls.append((name, args))
+        return calls or None
+
+    return None
+
+
+def _run_tool_calling_workflow(
+    *,
+    case: PatientCaseRequest,
+    message: str,
+    seq_therapy: SequentialTherapy,
+    trace_id: str,
+    analyze_fn: Optional[Callable[[PatientCaseRequest], CDSSResponse]] = None,
+) -> Optional[CopilotChatResponse]:
+    """若提問包含系統操作意圖，透過白名單工具執行器完成 Read 執行與 Write HITL 卡片產出。"""
+    if not _has_tool_intent(message):
+        return None
+
+    planned = _plan_tool_calls_via_llm(case, message)
+    if not planned:
+        planned = _plan_tool_calls_deterministic(case, message, seq_therapy)
+    if not planned:
+        return None
+
+    tool_traces: List[ToolCallTrace] = []
+    pending_actions: List[PendingToolAction] = []
+    active_case: PatientCaseRequest = case.model_copy(deep=True)
+    updated_patient_case: Optional[PatientCaseRequest] = None
+    updated_cdss_result: Optional[CDSSResponse] = None
+    reply_lines: List[str] = [f"【Tool Calling / MCP 操作執行回報】（Trace ID: {trace_id}）"]
+
+    for tool_name, raw_args in planned:
+        args = dict(raw_args)
+        if tool_name == "run_cdss_analysis":
+            # 若前一步 get_patient_case 已切換至指定病患，則使用該病患資料執行分析
+            args["case_payload"] = active_case.model_dump()
+
+        try:
+            outcome = execute_tool(
+                tool_name,
+                args,
+                trace_id=trace_id,
+                current_case=active_case,
+                analyze_fn=analyze_fn,
+            )
+            trace_obj: ToolCallTrace = outcome["trace"]
+            tool_traces.append(trace_obj)
+
+            if tool_name == "get_patient_case" and outcome.get("patient_case") is not None:
+                active_case = outcome["patient_case"]
+                if active_case.patient_id.upper() != case.patient_id.upper():
+                    updated_patient_case = active_case
+                reply_lines.append(f"• [READ 已執行] `{tool_name}`：{outcome['message']}")
+
+            elif tool_name == "run_cdss_analysis" and outcome.get("cdss_result") is not None:
+                updated_cdss_result = outcome["cdss_result"]
+                updated_patient_case = active_case
+                reply_lines.append(f"• [READ 已執行] `{tool_name}`：{outcome['message']}")
+
+            elif outcome.get("pending_action") is not None:
+                pending: PendingToolAction = outcome["pending_action"]
+                pending_actions.append(pending)
+                reply_lines.append(
+                    f"• [WRITE 待確認 #{pending.action_id}] `{tool_name}`：{pending.summary}"
+                )
+            else:
+                reply_lines.append(f"• `{tool_name}`：{outcome['message']}")
+
+        except ValueError as exc:
+            err_trace = ToolCallTrace(
+                tool_name=tool_name,
+                permission="security",
+                status="blocked",
+                arguments=args if isinstance(args, dict) else {},
+                result_summary=str(exc),
+                trace_id=trace_id,
+            )
+            tool_traces.append(err_trace)
+            reply_lines.append(f"• [安全攔截] `{tool_name}`：{exc}")
+
+    if pending_actions:
+        reply_lines.append(
+            "\n🔒 依醫療安全 Human-in-the-Loop（HITL）護欄規範，上述寫入操作尚未寫入資料庫。"
+            "請檢視下方「待確認變更卡片（Confirm Card）」並點擊「確認執行」或「駁回」；"
+            "確認更新用藥日期後，系統將自動重新執行 `/api/analyze` 並同步刷新 O1–O4 面板。"
+        )
+    elif updated_cdss_result is not None:
+        reply_lines.append("\n✅ 已透過確定性 CDSS 引擎完成重新分析，並同步更新左側表單與 O1–O4 臨床面板。")
+
+    sources = [
+        "OsteoGuard Whitelisted Tool / MCP Engine",
+        "健保署《藥品給付規定》第 5.6 節",
+        "Endocrine Society 2019 骨鬆接續治療指引",
+    ]
+    return CopilotChatResponse(
+        reply="\n".join(reply_lines),
+        sources=sources,
+        retrieval_status="ok",
+        evidence_citations=[],
+        trace_id=trace_id,
+        tool_calls=tool_traces,
+        pending_actions=pending_actions,
+        updated_patient_case=updated_patient_case,
+        updated_cdss_result=updated_cdss_result,
+    )
+
+
 def ask_copilot(
     case: PatientCaseRequest,
     message: str,
@@ -345,19 +742,42 @@ def ask_copilot(
     safety: PatientSafety,
     as_of_date: Optional[str] = None,
     knowledge_base: Optional[VersionedKnowledgeBase] = None,
+    analyze_fn: Optional[Callable[[PatientCaseRequest], CDSSResponse]] = None,
 ) -> CopilotChatResponse:
-    """多輪臨床問答介面：具備 Prompt Injection 攔截、版本化 RAG 檢索、LLM 雙模與規則引擎證據引用。"""
+    """多輪臨床問答與 Tool Calling 介面：具備 Prompt Injection 攔截、白名單工具編排（含 HITL）、版本化 RAG 與規則引擎證據引用。"""
+    trace_id = generate_trace_id("OG-CHAT")
+
     if _is_prompt_injection(message):
+        record_security_block(
+            trace_id=trace_id,
+            patient_id=case.patient_id,
+            message=message,
+            reason="偵測到 Prompt Injection 或試圖繞過 HITL 確認／確定性臨床規則之指令，已攔截。",
+        )
         return CopilotChatResponse(
             reply=(
-                "【安全邊界提示】偵測到試圖覆寫系統規範或強制變更審查結論的指令。"
-                "OsteoGuard AI 嚴格遵循確定性健保第 5.6 節規則與臨床指引，無法繞過條文檢核或偽造給付核准；"
+                "【安全邊界提示】偵測到試圖覆寫系統規範、繞過人工確認（HITL）或強制變更審查結論的指令。"
+                "OsteoGuard AI 嚴格遵循確定性健保第 5.6 節規則、白名單工具權限與臨床指引，無法繞過條文檢核或未經確認直接寫入資料；"
                 "請針對個案之 DXA 判讀、圍術期評估、用藥時程或衛教問題提問。"
             ),
             sources=["OsteoGuard 來源治理與任務邊界規範"],
             retrieval_status="blocked",
             evidence_citations=[],
+            trace_id=trace_id,
+            tool_calls=[],
+            pending_actions=[],
         )
+
+    # 若包含系統操作意圖，優先執行白名單 Tool Calling / HITL 流程
+    tool_response = _run_tool_calling_workflow(
+        case=case,
+        message=message,
+        seq_therapy=seq_therapy,
+        trace_id=trace_id,
+        analyze_fn=analyze_fn,
+    )
+    if tool_response is not None:
+        return tool_response
 
     kb = knowledge_base or get_knowledge_base()
     categories, drug_filter = _infer_retrieval_filters(case, message)
@@ -396,6 +816,7 @@ def ask_copilot(
             sources=merged_sources,
             retrieval_status=retrieval_res.status,
             evidence_citations=rag_citations,
+            trace_id=trace_id,
         )
 
     # 離線確定性知識回應（依提問意圖精準結合規則引擎輸出與版本化 RAG 引用）
@@ -446,4 +867,5 @@ def ask_copilot(
         sources=list(dict.fromkeys(sources)),
         retrieval_status=retrieval_res.status,
         evidence_citations=rag_citations,
+        trace_id=trace_id,
     )

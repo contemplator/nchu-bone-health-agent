@@ -28,6 +28,7 @@ from src.schemas import (
 )
 from src.sequential_therapy import evaluate_sequential_therapy
 from src.surgical_advisor import evaluate_surgical_risk
+from src.tools import get_tool_definitions, upsert_patient_case
 from src.who_rules import evaluate_who_diagnosis
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,9 @@ def _run_ml_prediction(case: PatientCaseRequest) -> MLPrediction:
 
 def run_cdss_analysis(case: PatientCaseRequest) -> CDSSResponse:
     """執行端到端 CDSS 分析（模組一真實 ML/SHAP + 模組二確定性規則與 Copilot）。"""
+    # 同步最新個案資料至工具儲存庫，供 get_patient_case / HITL 變更對照使用
+    upsert_patient_case(case)
+
     # 1. 模組一：NHANES OSQ060 ML 告知史參考機率與 SHAP 歸因（獨立於臨床 DXA 診斷）
     ml_pred = _run_ml_prediction(case)
 
@@ -125,8 +129,9 @@ def run_cdss_analysis(case: PatientCaseRequest) -> CDSSResponse:
 
 
 def chat_with_copilot(req: CopilotChatRequest) -> CopilotChatResponse:
-    """串接完整規則上下文，執行多輪臨床 Copilot 問答。"""
+    """串接完整規則上下文與白名單 Tool Calling，執行多輪臨床 Copilot 問答與系統操作。"""
     case = req.patient_case
+    upsert_patient_case(case)
     ml_pred = _run_ml_prediction(case)
     who_diag = evaluate_who_diagnosis(case)
     surgical_alert = evaluate_surgical_risk(case)
@@ -144,14 +149,17 @@ def chat_with_copilot(req: CopilotChatRequest) -> CopilotChatResponse:
         seq_therapy=seq_therapy,
         safety=safety,
         as_of_date=req.as_of_date,
+        analyze_fn=run_cdss_analysis,
     )
 
 
 def get_engine_status() -> Dict[str, Any]:
-    """回報底層 ML 模型、臨床規則引擎與版本化 RAG 來源庫校驗狀態（供 /api/health 使用）。"""
+    """回報底層 ML 模型、臨床規則引擎、版本化 RAG 來源庫與 MCP 工具就緒狀態（供 /api/health 使用）。"""
     rag_integrity = verify_registry_integrity()
+    tools = get_tool_definitions()
     return {
         "ml_model_ready": BEST_MODEL_PATH.exists(),
         "clinical_rules_engine": "active (WHO/ISCD, CNS Surgical, NHI 5.6, Sequential Therapy, AAOMS MRONJ)",
         "rag_registry": rag_integrity,
+        "mcp_tools_count": len(tools),
     }

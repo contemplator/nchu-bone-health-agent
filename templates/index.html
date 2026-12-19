@@ -766,7 +766,7 @@
                         <img src="/static/img/osteoguard-icon.png" alt="OsteoGuard Icon" class="w-7 h-7 rounded-md object-cover ring-1 ring-cyan-400/40 shrink-0">
                         <div class="min-w-0">
                             <h3 class="font-bold text-sm truncate">OsteoGuard AI Copilot</h3>
-                            <p class="text-[11px] text-slate-400 truncate">非阻塞式即時臨床追問與法規諮詢</p>
+                            <p class="text-[11px] text-slate-400 truncate">臨床追問 · Tool Calling / MCP · HITL 護欄</p>
                         </div>
                     </div>
                     <button @click="openCopilotDrawer = false" class="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition" title="收合 AI Copilot">
@@ -829,16 +829,112 @@
                         👋 醫師您好！我是 OsteoGuard 臨床決策助理。桌面版可一邊捲動對照左側表單與右側面板，一邊隨時提問，或直接點選上方「推薦提問」膠囊快速體驗：
                         <ul class="list-disc list-inside mt-1.5 space-y-0.5 text-slate-500">
                             <li>跨面向臨床推理（術式／換藥／健保 5.6 條文）</li>
-                            <li>病患白話衛教轉換與證據邊界驗證</li>
+                            <li>Tool Calling / MCP 操作（更新施打日、重跑 CDSS、排回診提醒）</li>
+                            <li>寫入操作強制輸出 HITL 確認卡片，核准後同步刷新 O1–O4 面板</li>
                             <li>Prompt Injection 安全護欄攔截測試</li>
                         </ul>
                     </div>
 
+                    <!-- 同步狀態通知條 (Tool Calling / HITL 刷新面板後顯示) -->
+                    <div x-show="toolSyncBanner" x-transition
+                         class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-[11px] font-medium flex items-start justify-between gap-2 shadow-sm">
+                        <span x-text="toolSyncBanner"></span>
+                        <button type="button" @click="toolSyncBanner = ''" class="text-emerald-600 hover:text-emerald-900 shrink-0">✕</button>
+                    </div>
+
                     <template x-for="(msg, idx) in chatHistory" :key="idx">
-                        <div :class="msg.sender === 'user' ? 'text-right' : 'text-left'">
-                            <div class="inline-block p-3 rounded-xl max-w-[88%]"
+                        <div :class="msg.sender === 'user' ? 'text-right' : 'text-left'" class="space-y-2">
+                            <div class="inline-block p-3 rounded-xl max-w-[92%]"
                                  :class="msg.sender === 'user' ? 'bg-cyan-600 text-white text-left' : 'bg-white border border-slate-200 text-slate-800 text-left shadow-sm'">
                                 <div class="whitespace-pre-wrap leading-relaxed" x-text="msg.text"></div>
+
+                                <!-- Tool Calling / MCP 呼叫軌跡摘要 -->
+                                <template x-if="msg.tool_calls && msg.tool_calls.length > 0">
+                                    <div class="mt-2.5 pt-2 border-t border-slate-100 space-y-1.5">
+                                        <div class="flex items-center justify-between text-[10px] font-semibold text-indigo-700">
+                                            <span>🛠️ Tool Calling / MCP 執行軌跡</span>
+                                            <span class="font-mono text-slate-400" x-text="msg.trace_id || ''"></span>
+                                        </div>
+                                        <template x-for="(tc, tIdx) in msg.tool_calls" :key="tIdx">
+                                            <div class="p-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-[10px]">
+                                                <div class="flex items-center justify-between gap-1.5">
+                                                    <span class="font-mono font-bold text-slate-700" x-text="tc.tool_name"></span>
+                                                    <div class="flex items-center gap-1 shrink-0">
+                                                        <span class="px-1.5 py-0.5 rounded font-mono uppercase"
+                                                              :class="tc.permission === 'read' ? 'bg-cyan-100 text-cyan-800' : (tc.permission === 'write' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800')"
+                                                              x-text="tc.permission"></span>
+                                                        <span class="px-1.5 py-0.5 rounded font-semibold"
+                                                              :class="tc.status === 'executed' ? 'bg-emerald-100 text-emerald-800' : (tc.status === 'pending_confirmation' ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-800')"
+                                                              x-text="tc.status === 'executed' ? '✓ 已執行' : (tc.status === 'pending_confirmation' ? '🔒 待確認' : tc.status)"></span>
+                                                    </div>
+                                                </div>
+                                                <div class="text-slate-500 mt-0.5 leading-snug" x-text="tc.result_summary"></div>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </template>
+
+                                <!-- HITL 待確認變更卡片 (Confirm Card) -->
+                                <template x-if="msg.pending_actions && msg.pending_actions.length > 0">
+                                    <div class="mt-2.5 space-y-2">
+                                        <template x-for="(act, aIdx) in msg.pending_actions" :key="act.action_id">
+                                            <div class="p-2.5 rounded-xl border-2 transition-colors"
+                                                 :class="act.status === 'approved_and_executed' ? 'bg-emerald-50/70 border-emerald-300' : (act.status === 'rejected' ? 'bg-slate-100 border-slate-300' : 'bg-amber-50/80 border-amber-300')">
+                                                <div class="flex items-center justify-between gap-1 mb-1">
+                                                    <span class="text-[11px] font-bold text-slate-900" x-text="act.title"></span>
+                                                    <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/80 border border-slate-200 text-slate-600"
+                                                          x-text="act.action_id"></span>
+                                                </div>
+                                                <p class="text-[11px] text-slate-700 leading-snug" x-text="act.summary"></p>
+
+                                                <!-- 變更前後對照預覽 -->
+                                                <div class="mt-1.5 p-2 rounded-lg bg-white/90 border border-slate-200/80 text-[10px] font-mono space-y-0.5 text-slate-700">
+                                                    <div>個案編號：<span class="font-bold" x-text="act.patient_id"></span></div>
+                                                    <template x-if="act.tool_name === 'update_medication_date'">
+                                                        <div>
+                                                            <div>用藥：<span class="text-slate-400" x-text="act.preview_diff?.current_drug?.before"></span> → <span class="font-bold text-cyan-800" x-text="act.preview_diff?.current_drug?.after"></span></div>
+                                                            <div>施打日：<span class="text-slate-400" x-text="act.preview_diff?.last_dose_date?.before"></span> → <span class="font-bold text-cyan-800" x-text="act.preview_diff?.last_dose_date?.after"></span></div>
+                                                            <div>預估下次：<span class="font-bold text-emerald-700" x-text="act.preview_diff?.estimated_next_dose_date"></span></div>
+                                                        </div>
+                                                    </template>
+                                                    <template x-if="act.tool_name === 'schedule_followup_reminder'">
+                                                        <div>
+                                                            <div>提醒日期：<span class="font-bold text-cyan-800" x-text="act.preview_diff?.due_date"></span></div>
+                                                            <div>通知管道：<span class="font-bold text-cyan-800" x-text="act.preview_diff?.channel"></span></div>
+                                                        </div>
+                                                    </template>
+                                                    <div class="text-[9px] text-slate-400">Trace ID: <span x-text="act.trace_id"></span></div>
+                                                </div>
+
+                                                <!-- HITL 操作按鈕列 -->
+                                                <div class="mt-2 flex items-center gap-1.5" x-show="act.status === 'pending'">
+                                                    <button type="button"
+                                                            @click="confirmPendingAction(act, 'approve')"
+                                                            :disabled="confirmingActionId === act.action_id"
+                                                            class="flex-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[11px] font-bold transition shadow-sm">
+                                                        <span x-text="confirmingActionId === act.action_id ? '執行中...' : (act.tool_name === 'update_medication_date' ? '✓ 確認寫入並重跑分析' : '✓ 確認建立提醒')"></span>
+                                                    </button>
+                                                    <button type="button"
+                                                            @click="confirmPendingAction(act, 'reject')"
+                                                            :disabled="confirmingActionId === act.action_id"
+                                                            class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-300 hover:border-rose-300 text-slate-700 hover:text-rose-700 text-[11px] font-semibold transition">
+                                                        ✕ 駁回
+                                                    </button>
+                                                </div>
+
+                                                <div x-show="act.status === 'approved_and_executed'"
+                                                     class="mt-2 text-[10px] font-bold text-emerald-800 bg-emerald-100/80 px-2 py-1 rounded-md">
+                                                    ✓ 已確認並寫入系統（Audit Log 已紀錄）
+                                                </div>
+                                                <div x-show="act.status === 'rejected'"
+                                                     class="mt-2 text-[10px] font-bold text-slate-600 bg-slate-200/80 px-2 py-1 rounded-md">
+                                                    ✕ 已駁回此變更，未異動系統資料
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </template>
+
                                 <template x-if="msg.sources && msg.sources.length > 0">
                                     <div class="mt-1.5 pt-1.5 border-t border-slate-100 text-[10px] text-slate-400">
                                         依據：<span x-text="msg.sources.join('、')"></span>
@@ -892,6 +988,8 @@
                 reviewerName: '',
                 chatInput: '',
                 chatHistory: [],
+                confirmingActionId: null,
+                toolSyncBanner: '',
                 
                 // 表單數據 (預設為 Case 1)
                 form: {
@@ -1156,6 +1254,72 @@
                     });
                 },
 
+                applySyncedCaseAndResult(updatedCase, updatedResult, bannerText = '') {
+                    if (updatedCase) {
+                        this.form = JSON.parse(JSON.stringify(updatedCase));
+                        this.isFormModified = true;
+                    }
+                    if (updatedResult) {
+                        this.result = updatedResult;
+                        this.editableSoap = this.result?.copilot_draft?.soap_note || '';
+                        this.clinicianConfirmed = false;
+                        this.confirmedAt = null;
+                        this.$nextTick(() => {
+                            lucide.createIcons();
+                        });
+                    }
+                    if (bannerText) {
+                        this.toolSyncBanner = bannerText;
+                    }
+                },
+
+                async confirmPendingAction(action, decision) {
+                    if (!action || action.status !== 'pending' || this.confirmingActionId) return;
+                    this.confirmingActionId = action.action_id;
+                    try {
+                        const res = await fetch('/api/tools/confirm', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                action_id: action.action_id,
+                                decision: decision,
+                                reviewer_name: (this.reviewerName || '').trim() || '主治醫師／個管師',
+                                current_patient_case: this.form
+                            })
+                        });
+                        if (!res.ok) {
+                            const errBody = await res.json().catch(() => ({}));
+                            throw new Error(errBody.detail || 'HITL 確認請求失敗');
+                        }
+                        const data = await res.json();
+                        action.status = data.status;
+
+                        if (data.updated_patient_case || data.updated_cdss_result) {
+                            this.applySyncedCaseAndResult(
+                                data.updated_patient_case,
+                                data.updated_cdss_result,
+                                `✅ 已依確認結果同步更新左側個案表單與 O1–O4 臨床面板（Trace: ${data.trace_id}）`
+                            );
+                        } else if (data.scheduled_reminder) {
+                            this.toolSyncBanner = `📅 已排程回診提醒 ${data.scheduled_reminder.reminder_id}（${data.scheduled_reminder.due_date} · ${data.scheduled_reminder.channel}）`;
+                        }
+
+                        this.chatHistory.push({
+                            sender: 'bot',
+                            text: `${data.message}\n（Audit Log: ${data.audit_log?.log_id || ''}｜Trace: ${data.trace_id}）`,
+                            sources: ['OsteoGuard HITL 確認機制與操作稽核日誌']
+                        });
+                    } catch (err) {
+                        this.chatHistory.push({
+                            sender: 'bot',
+                            text: `⚠️ HITL 確認處理失敗：${err.message}`
+                        });
+                    } finally {
+                        this.confirmingActionId = null;
+                        this.scrollCopilotToBottom();
+                    }
+                },
+
                 async sendChatMessage(overrideMessage = null) {
                     if (this.isChatLoading) return;
                     const isOverride = typeof overrideMessage === 'string';
@@ -1184,8 +1348,18 @@
                         this.chatHistory.push({
                             sender: 'bot',
                             text: data.reply,
-                            sources: data.sources
+                            sources: data.sources,
+                            trace_id: data.trace_id,
+                            tool_calls: data.tool_calls || [],
+                            pending_actions: data.pending_actions || []
                         });
+                        if (data.updated_patient_case || data.updated_cdss_result) {
+                            this.applySyncedCaseAndResult(
+                                data.updated_patient_case,
+                                data.updated_cdss_result,
+                                `🔄 已透過唯讀工具同步最新個案與 O1–O4 面板（Trace: ${data.trace_id || ''}）`
+                            );
+                        }
                     } catch (e) {
                         this.chatHistory.push({
                             sender: 'bot',

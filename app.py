@@ -15,6 +15,7 @@ from src.schemas import PatientCaseRequest, CDSSResponse, CopilotChatRequest, Co
 from src.cdss_service import run_cdss_analysis, chat_with_copilot, get_engine_status
 from src.agent import get_llm_status
 from src.guide_router import guide_router, is_guide_page_enabled
+from src.mcp_server import mcp_router
 
 # 載入專案根目錄 .env 環境變數（override=True 確保 VPS .env 優先於 PM2 舊環境變數）
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -48,6 +49,9 @@ templates = Jinja2Templates(directory=TEMPLATES_DIR)
 # 獨立 /guide 系統導覽與方法學頁面路由（可透過 ENABLE_GUIDE_PAGE=false 停用，或直接註解此處）
 if is_guide_page_enabled():
     app.include_router(guide_router)
+
+# 掛載 Tool Calling / MCP JSON-RPC 2.0 與 HITL 確認 API 路由
+app.include_router(mcp_router)
 
 
 def _static_asset_version(rel_path: str) -> str:
@@ -104,6 +108,7 @@ async def health_check():
         "ml_model_ready": engine_status["ml_model_ready"],
         "clinical_rules_engine": engine_status["clinical_rules_engine"],
         "rag_registry": engine_status["rag_registry"],
+        "mcp_tools_count": engine_status["mcp_tools_count"],
         "version": "1.0.0"
     }
 
