@@ -8,7 +8,7 @@
 
 # 3. Video 10 min
 
-- [osteoguard_demo_keynote_10min](https://youtu.be/XLPLuAHr9mI)
+- [osteoguard_demo_keynote_10min](https://youtu.be/cRGJwZH00fE)
 
 # 4. PPT 20 pages
 

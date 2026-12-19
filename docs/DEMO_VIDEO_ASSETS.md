@@ -10,7 +10,7 @@
 
 | 版本 | 總長 | 旁白聲線 | 建置腳本 | 文字腳本 & 字幕 | YouTube 連結 |
 |---|---|---|---|---|---|
-| **V3（Keynote 10 分鐘實操版）** | ~9 分 51 秒 | `zh-TW-HsiaoChenNeural` (`+5%`, `+8Hz`) | `scripts/build_demo_video_v3.py` | `output/demo_video_v3_10min/DEMO_VIDEO_SCRIPT_V3.md`<br>`output/demo_video_v3_10min/osteoguard_demo_keynote_10min.srt` | _（可自行填入）_ |
+| **V3（Keynote 10 分鐘實操版）** | ~10 分 55 秒 | `zh-TW-HsiaoChenNeural` (`+5%`, `+8Hz`) | `scripts/build_demo_video_v3.py` | `output/demo_video_v3_10min/DEMO_VIDEO_SCRIPT_V3.md`<br>`output/demo_video_v3_10min/osteoguard_demo_keynote_10min.srt` | https://youtu.be/cRGJwZH00fE |
 
 ---
 
