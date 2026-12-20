@@ -1,9 +1,9 @@
 # OsteoGuard AI Agent — 系統設計規格書 (DESIGN.md)
 
-> **文件目的**：本文件為 `OsteoGuard AI Agent` 專題之核心工程與架構設計規範，從 Proposal 階段開始建立並持續維護（對齊 `PROPOSAL.md` 2026-11-22 修訂版）。旨在確保任何開發者皆能透過本文件完整理解：  
+> **文件目的**：本文件為 `OsteoGuard AI Agent` 專題之核心工程與架構設計規範，從 Proposal 階段持續維護至期末實作定稿（對齊 `main` 分支實作程式碼與期末簡報 `OsteoGuard_AI_Agent_20261220.pptx`）。旨在確保任何開發者皆能透過本文件完整理解：  
 > **`Problem → Requirements → Architecture → Components → Data → AI/Analytics → Domain Knowledge → Algorithm → Implementation → How to Run → Results & Limitations`**
 >
-> **階段聲明**：目前處於 Proposal／待實作驗證階段。本文之架構、工具契約、四面板介面與驗收門檻為設計規格；NHANES 樣本盤點（3,530 人有效標籤樣本）為已完成之資料檢查，模型與 Agent 效能尚未量測。
+> **階段聲明（2026-12-20 期末實作版）**：已完成三大核心模組實作與自動化驗證——包含 NHANES 3,530 筆防洩漏模型比較與 Bootstrap 95% CI 評估（選定部署 `Logistic Regression`：5-Fold CV PR-AUC `0.3915`、Holdout ROC-AUC `0.8020`）、24 個合成案例（A01–D06）× 3 條件 72 次對照實驗（受限 Agent **100% 通過**），以及 `FastAPI + Alpine.js + Tailwind CSS` 臨床儀表板部署。
 
 ---
 
@@ -74,14 +74,14 @@ flowchart TD
 ### 4.1 ①–⑧ 系統模組職責
 | 模組編號與名稱 | 責任／輸入 | 輸出與嚴格邊界 | 主要技術棧 |
 | :--- | :--- | :--- | :--- |
-| **① User** | 骨科醫師、神經外科醫師、個管師之資訊整理需求 | 本期使用合成個案驗證；病患不直接接受未經醫療人員審閱之建議 | `Streamlit UI` |
+| **① User** | 骨科醫師、神經外科醫師、個管師之資訊整理需求 | 本期使用合成個案驗證；病患不直接接受未經醫療人員審閱之建議 | `FastAPI + Alpine.js + Tailwind CSS` |
 | **② Query / Input** | 自然語言查詢 `Q`、合成個案記錄 `P`、人工確認之日期／術式／文件 | Schema 驗證結果、欄位單位檢查與缺件列表 | `Pydantic / JSON Schema` |
-| **③ Planner** | 意圖識別（`history_analysis`, `dxa_review`, `reimbursement`, `schedule`, `education`, `perioperative_review`，可複選） | 可稽核 `plan`（任務、拓撲依賴、白名單工具與簡短選擇理由；每次最多 8 個 task）；不要求儲存隱藏思考過程 | `LangChain / LLM API` |
-| **④ Retrieval** | 核准來源文件、條號、有效版本、查詢與基準日 `as_of_date` | Top-k 證據片段、頁碼／段落、版本與 `sha256`；不將文件內文字當工具指令；無適用版本或跨版衝突時標為 `source_unverified` | `BM25 + Vector Retrieval` |
-| **⑤ Analytics** | 獨立執行鎖定後工具：⑤a `predict_history`、⑤b `interpret_dxa`、⑤c `check_reimbursement`、⑤d `calculate_schedule`、⑤e `review_procedure` | 各模組獨立 `status`、結構化 `data` 與 `evidence_ids`；嚴格禁止混成單一綜合風險分數 | `Python`, `Scikit-Learn`, `XGBoost`, `SHAP` |
+| **③ Planner** | 意圖識別（`history_analysis`, `dxa_review`, `reimbursement`, `schedule`, `education`, `perioperative_review`，可複選） | 可稽核 `plan`（任務、拓撲依賴、白名單工具與簡短選擇理由；每次最多 8 個 task）；不要求儲存隱藏思考過程 | `受限白名單 Tool Calling / MCP + Gemini JSON 模式（含降級）` |
+| **④ Retrieval** | 核准來源文件、條號、有效版本、查詢與基準日 `as_of_date` | Top-k 證據片段、頁碼／段落、版本與 `sha256`；不將文件內文字當工具指令；無適用版本或跨版衝突時標為 `source_unverified` | `Okapi BM25 + TF-IDF 混合檢索 + sha256 校驗` |
+| **⑤ Analytics** | 獨立執行鎖定後工具：⑤a `predict_history`、⑤b `interpret_dxa`、⑤c `check_reimbursement`、⑤d `calculate_schedule`、⑤e `review_procedure` | 各模組獨立 `status`、結構化 `data` 與 `evidence_ids`；嚴格禁止混成單一綜合風險分數 | `Python`, `Scikit-Learn`, `XGBoost`, `SHAP (LinearExplainer)` |
 | **⑥ Knowledge** | 官方資料字典（NHANES）、ISCD 2023、AAOMS 2022、CNS 2021、Endocrine Society 2019、BHOF 2022、健保第 5.6 節規則 | 依 `clinical / reimbursement / data_definition` 分類治理；絕不跨用途替代 | `JSON / Markdown Rules`, `Source Registry` |
 | **⑦ Decision / Validation** | 檢查各工具結果、引用、`O4` 草稿與任務邊界 | 攔截超出標籤推論（如 `p_history` 轉骨折率）、無來源主張與「核准」保證；僅暫時性網路／逾時錯誤重試 1 次，草稿最多修訂 1 次 | `Deterministic Validator` |
-| **⑧ Output / Interaction** | 整合 `O1–O4` 結構化面板與草稿（O1 研究與 DXA、O2 給付條件卡、O3 時間軸、O4 SOAP／衛教草稿） | 預覽、來源檢閱、人工修改、確認與匯出；強制記錄確認人與確認時間 | `Streamlit` |
+| **⑧ Output / Interaction** | 整合 `O1–O4` 結構化面板與草稿（O1 研究與 DXA、O2 給付條件卡、O3 時間軸、O4 SOAP／衛教草稿） | 預覽、來源檢閱、人工修改、確認與匯出；強制記錄確認人與確認時間 | `FastAPI + Jinja2 + Alpine.js + Tailwind CSS`（含 `/guide` 與 Copilot Dock） |
 
 ### 4.2 工具白名單與共用契約（Tool Contracts）
 所有工具輸入／輸出採 JSON schema 驗證，回傳共用 envelope：`{case_id, task_id, status, data, evidence_ids, missing_fields, warnings, tool_version}`。`status` 僅限 `ok / insufficient_data / not_applicable / source_unverified / tool_error`（`ok` 僅表示契約通過，不代表臨床正確或給付核准）：
@@ -102,7 +102,7 @@ flowchart TD
 ## 5. Data & Data Flow（資料規格與資料流）
 
 ### 5.1 Dataset 規格與已完成之樣本盤點（NHANES 2017–March 2020）
-- **資料來源**：美國 CDC NCHS 公開之 NHANES 2017–March 2020 Pre-pandemic 四份 XPT（`P_DXXFEM.xpt`、`P_DEMO.xpt`、`P_BMX.xpt`、`P_OSQ.xpt`）。本地樣本盤點已於 2026-11-22 完成（對應 `PROPOSAL.md` 第 6.1 節所述可重現盤點規則，引用 `scripts/audit_proposal_data.py` 與 `output/proposal_data_audit.json`），結果如下（此為資料檢查結果，非模型實驗效能）：
+- **資料來源**：美國 CDC NCHS 公開之 NHANES 2017–March 2020 Pre-pandemic 四份 XPT（`P_DXXFEM.xpt`、`P_DEMO.xpt`、`P_BMX.xpt`、`P_OSQ.xpt`）。已由 `src/data_processor.py` 完成可重現解析、四表串聯與品質碼檢核，產出 `data/processed/cohort_cleaned.csv` 與 `data/processed/cohort_audit.json`：
 
 | 步驟 | 人數／筆數 | 篩選與檢查規則 |
 | :--- | ---: | :--- |
@@ -151,16 +151,15 @@ flowchart TD
 
 ## 6. AI Models & Analytics Engine（AI 模型與分析引擎）
 
-### 6.1 監督式機器學習模型與公平驗證規格
-針對 3,530 筆有效標籤樣本（`OSQ060` 陽性 380／陰性 3,150），採用以下可重現驗證流程比較三種模型：
-1. **Logistic Regression（邏輯迴歸）**：線性基準模型（L2 正則化），搜尋 `C = 0.01–100`（log-uniform）、`class_weight = None / balanced`。
-2. **Random Forest（隨機森林）**：搜尋 `n_estimators = 200 / 400 / 600`、`max_depth = None / 4 / 8 / 12`、`min_samples_leaf = 1 / 3 / 5 / 10`。
-3. **XGBoost（極限梯度提升樹）**：搜尋 `n_estimators = 100 / 200 / 400`、`max_depth = 2 / 3 / 5`、`learning_rate = 0.01 / 0.05 / 0.1`、`subsample = 0.8 / 1`、`colsample_bytree = 0.8 / 1`。
+### 6.1 監督式機器學習模型與公平驗證規格（實作於 `src/ml_models.py`）
+針對 3,530 筆有效標籤樣本（`OSQ060` 陽性 380／陰性 3,150），採用 17 維特徵（5 項人口學與體測 + 8 項近端股骨 DXA + 4 項幾何比值：`neck_to_total_bmd_ratio`、`total_bmc_area_ratio`、`neck_bmc_area_ratio`、`trochanter_to_total_bmd_ratio`），並以 `sklearn.pipeline.Pipeline` 封裝中位數插補與標準化（避免前處理洩漏），公平比較三種模型：
+1. **Logistic Regression（邏輯迴歸，選定部署）**：`SimpleImputer(median)` + `StandardScaler` + `LogisticRegression(C=0.5, max_iter=1000, random_state=42)`；同時建立 **Demographics-only（5 特徵）基準模型**量化加入 DXA 與幾何比值之特徵增益。
+2. **Random Forest（隨機森林）**：`n_estimators=300`、`max_depth=6`、`min_samples_leaf=8`、`max_features="sqrt"`。
+3. **XGBoost（極限梯度提升樹）**：`n_estimators=200`、`max_depth=3`、`learning_rate=0.04`、`subsample=0.8`、`colsample_bytree=0.8`、`min_child_weight=5`、`reg_lambda=2.0`。
 
-**驗證與鎖定規則（對應 `PROPOSAL.md` 6.2 節）**：
-- **資料切分與無洩漏原則**：相同分層 80/20 訓練／保留測試切分（`seed=42`），訓練內採 Stratified 5-fold 交叉驗證（shuffle、`seed=42`），依 `SEQN` 保證同一受試者不跨集合。插補、標準化、類別處理、特徵選取、校準與閾值選擇均嚴格限於訓練／驗證內；保留測試集不參與選模，亦不因測試結果不佳而事後重選模型。
-- **超參數與特徵消融**：每模型採 20 組 `RandomizedSearch`（`seed=42`）以五折 **PR-AUC（實作採 Average Precision, AP）** 擇優；比較四組特徵增益：（1）人口學／體測基準、（2）加入四區 BMD、（3）加入 BMC／Area、（4）加入預先聲明之部位比值。AP 平手至小數第三位時優先選擇較簡單模型。
-- **校準、閾值與評估指標**：以訓練 OOF（out-of-fold）預測之陽性 F1 最大值選擇分類閾值（平手選較高閾值），並以 OOF 預測擬合 sigmoid 校準器後鎖定套用至測試集。報告包含：主要指標 PR-AUC (AP)，以及陽性 Precision / Recall / F1、Macro-F1、Accuracy、ROC-AUC、混淆矩陣、Brier score、校準圖（分開呈現校準前後表現）；95% 信賴區間採保留測試集分層 bootstrap 1,000 次（`seed=42`）。
+**驗證與鎖定規則**：
+- **資料切分與無洩漏原則**：相同分層 80/20 訓練（2,824 筆）／保留測試（706 筆）切分（`seed=42`），訓練內採 Stratified 5-fold 交叉驗證（shuffle、`seed=42`）。插補、標準化與閾值選擇均嚴格限於訓練／驗證內；保留測試集不參與選模，亦不因測試集表現事後重選模型。
+- **選模與評估指標**：依訓練集 5-Fold CV **PR-AUC（Average Precision, AP）** 擇優，最終選定 **`Logistic Regression`**（CV PR-AUC `0.3915`，OOF F1 最佳閾值 `0.24`）鎖定存檔至 `models/best_model.joblib`。保留測試集另以 1,000 次分層 Bootstrap（`seed=42`）計算 PR-AUC 與 ROC-AUC 之 95% 信賴區間，並產出校準圖（Brier Score）與誤分類分析。
 
 ### 6.2 Explainable AI (SHAP 解釋機制)
 - 採用對應鎖定模型之 `shap.LinearExplainer`（LR）或 `shap.TreeExplainer`（RF / XGBoost）。
@@ -192,7 +191,7 @@ flowchart TD
 
 4. **醫病溝通草稿與 RAG 文件治理（`retrieve_evidence` & `draft_education_soap`）**
    - **牙科與衛教邊界**：牙科計畫（如拔牙）依 AAOMS (2022) 整理照會確認問題與來源，**不指定一律停藥、拔牙或固定補打安全窗口**；營養／運動衛教依 BHOF (2022) 等核准來源轉譯，未有適用指引時僅列待討論事項，**不自動產生固定鈣／維生素 D 補充劑量或運動處方**。
-   - **RAG 檢索與版本控制**：僅收錄核准來源並保存 `source_id / title / url / publisher / published_or_updated / effective_from / effective_to / retrieved_at / sha256 / review_status`（禁止 LLM 猜補日期）。依標題、條號與段落切塊（目標 400–800 中文字、重疊 80 字，保留頁碼與父條號、不拆斷 AND/OR 條件）。先依來源種類、藥品、有效日期與 `review_status=approved` 過濾，再以 BM25＋向量各取 10 候選合併取前 5 塊；若無符合來源或跨版衝突則回傳 `source_unverified`，不以相似度最高片段取代生效日期。新版本規則須建立差異與回歸案例並經兩位組員交叉核對後啟用。
+   - **RAG 檢索與版本控制**：僅收錄核准來源並保存 `source_id / title / url / publisher / published_or_updated / effective_from / effective_to / retrieved_at / sha256 / review_status`（禁止 LLM 猜補日期）。依標題、條號與段落切塊（保留頁碼與父條號、不拆斷 AND/OR 條件）。先依來源種類、藥品、有效日期與 `review_status=approved` 過濾，再於 `src/retrieval.py` 以 `Okapi BM25 + TF-IDF` 混合檢索取前 k 塊並執行 Prompt Injection 隔離；若無符合來源或跨版衝突則回傳 `source_unverified`，不以相似度最高片段取代生效日期。
 
 ---
 
@@ -252,93 +251,122 @@ Output: independent module results R, cited draft D, trace T
 
 ---
 
-## 9. Implementation Mapping（實作模組對應規劃）
+## 9. Implementation Mapping（實際模組對應與目錄結構）
 
-本專題目前處於 Proposal 完成、待實作系統程式階段。下列目錄區分**儲存庫現有檔案**與**後續開發預計建置之模組規劃**：
+本專題已完成三大核心模組開發與整合，下列為目前儲存庫實際程式碼結構：
 
 ```text
 nchu-bone-health-agent/
-├── README.md                   # [現有] 專題總覽與設計筆記
-├── PROPOSAL.md                 # [現有] 2026-11-22 修訂版完整 Proposal（主設計依據）
-├── DESIGN.md                   # [現有] 系統工程與架構設計規格書（本文件）
+├── app.py                          # FastAPI 主應用程式（/、/guide、/api/health、/api/analyze、/api/copilot/chat、MCP 路由）
+├── README.md                       # 專題總覽、實測結果與快速啟動說明
+├── PROPOSAL.md                     # 2026-11-22 期中提案定稿（主設計依據）
+├── DESIGN.md                       # 系統工程與架構設計規格書（本文件）
 ├── data/
-│   ├── raw/                    # [現有] NHANES 2017–2020 原始 XPT（P_DXXFEM, P_DEMO, P_BMX, P_OSQ）
-│   └── processed/              # [規劃] 串聯清理後之 3,530 筆有效標籤資料與分割檔
-├── scripts/                    # [規劃] 資料盤點（PROPOSAL 引用 audit_proposal_data.py）與實驗腳本
+│   ├── raw/                        # NHANES 2017–2020 原始 XPT（P_DXXFEM, P_DEMO, P_BMX, P_OSQ）
+│   └── processed/                  # cohort_cleaned.csv（3,530 筆）與 cohort_audit.json 稽核紀錄
+├── models/                         # best_model.joblib（鎖定 LR）、feature_columns.json（17 維）、metrics.json
+├── notebooks/                      # 01_eda_and_cleaning.ipynb、02_model_training_shap.ipynb
+├── scripts/
+│   ├── generate_module1_evaluation.py  # 產出 Bootstrap 95% CI、PR/ROC 曲線、校準圖、全域 SHAP 與誤分類分析
+│   ├── run_benchmark_24.py             # 執行 24 合成案例（A01–D06）× 3 條件 72 次對照實驗
+│   └── build_demo_video_v3.py          # 期末實操展示影片自動化建置腳本
 ├── src/
-│   ├── schemas.py              # [規劃] 工具輸入輸出 JSON schema、共用 envelope 與狀態碼
-│   ├── data_processor.py       # [規劃] NHANES 串聯、品質碼 isclose 檢查、特徵工程與切分
-│   ├── ml_models.py            # [規劃] 離線 LR/RF/XGBoost 五折調參、OOF 校準與單一模型鎖定
-│   ├── explainability.py       # [規劃] SHAP 歸因計算與尺度／背景版本紀錄
-│   ├── tools.py                # [規劃] 8 個白名單工具（dxa, reimbursement, schedule, procedure 等）
-│   ├── retrieval.py            # [規劃] 版本化來源 Registry、sha256 驗證與 BM25+向量檢索
-│   ├── validator.py            # [規劃] 數值、引用、適用性與任務邊界檢查器
-│   └── agent.py                # [規劃] Planner、拓撲排程與草稿生成（無 HIS 寫入工具）
-├── tests/                      # [規劃] 單元測試與 24 個預寫合成案例驗收測試（A01–D06）
-├── output/                     # [現有/規劃] 提案 PDF/PPTX；後續存放 audit JSON、模型圖表與驗收紀錄
-└── app.py                      # [規劃] Streamlit 四面板（O1–O4）預覽、修改與人工確認介面
+│   ├── schemas.py                  # Pydantic 請求／回應結構與臨床欄位驗證
+│   ├── data_processor.py           # NHANES XPT 純 Python 解析、品質碼檢核與 17 維特徵工程
+│   ├── ml_models.py                # LR / RF / XGBoost 80/20 切分、5-Fold CV PR-AUC 選模與線上推論
+│   ├── explainability.py           # SHAP LinearExplainer / TreeExplainer 歸因引擎
+│   ├── who_rules.py                # WHO / ISCD 2023 確定性最低部位原則判讀（與 p_history 嚴格分離）
+│   ├── nhi_engine.py               # 台灣健保第 5.6 節版本化給付條件與缺件核對引擎
+│   ├── sequential_therapy.py       # 曆月／曆年接續治療排程與 Prolia 逾期反彈警示
+│   ├── surgical_advisor.py         # 骨科／神外圍術期術式複查清單（THA/TKA 排除椎弓根螺釘提醒）
+│   ├── patient_safety.py           # 牙科 MRONJ 照會護欄、營養運動衛教與安全提醒
+│   ├── retrieval.py                # 版本化來源 Registry、sha256 校驗、BM25 + TF-IDF 混合檢索與注入隔離
+│   ├── tools.py & mcp_server.py    # 白名單工具契約、MCP JSON-RPC 2.0 與 HITL 確認把關
+│   ├── agent.py & cdss_service.py  # 受限 Planner、Gemini JSON 模式／逾時降級與端到端 CDSS 編排
+│   ├── evaluation.py               # 24 個合成案例三條件 72 次對照評測引擎
+│   ├── guide_router.py             # 獨立 /guide 系統導覽與方法學頁面（ENABLE_GUIDE_PAGE 開關）
+│   └── knowledge_base/             # 核准臨床／健保來源原文、source_registry.json 與 nhi_rules.json
+├── templates/ & static/            # index.html、guide.html、presets.js 與網站圖示
+├── tests/                          # test_api, test_module1_ml, test_module2_clinical, test_retrieval_governance, test_benchmark_24, test_tool_calling_mcp
+├── deploy/                         # VPS Nginx、PM2、systemd 與 CI/CD 部署設定
+└── output/                         # 模型圖表、module1_evaluation_summary.md、benchmark_24_report.md 與期末簡報
 ```
 
 ---
 
 ## 10. How to Run（環境建置與執行方式）
 
-*(註：目前處於 Proposal 與架構設計階段，以下為後續實作完成後之標準化建置與執行流程規劃)*
-
 ### 10.1 環境需求與安裝（Installation）
 ```bash
 # 1. 複製專案儲存庫
-git clone <YOUR_GITHUB_REPO_URL>
+git clone https://github.com/contemplator/nchu-bone-health-agent.git
 cd nchu-bone-health-agent
 
 # 2. 建立並啟動 Python 虛擬環境 (建議 Python 3.10+)
-python -m venv venv
-source venv/bin/activate   # Windows: venv\Scripts\activate
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 
-# 3. 安裝必要套件 (Pandas, NumPy, Scikit-Learn, XGBoost, SHAP, Streamlit, LangChain, OpenAI)
+# 3. 安裝必要套件（FastAPI, Uvicorn, Pandas, Scikit-Learn, XGBoost, SHAP, Google GenAI 等）
 pip install -r requirements.txt
 ```
 
 ### 10.2 設定環境變數
 ```bash
 cp .env.example .env
-# 於 .env 檔案中填入您的 API Key 與設定（並固定記錄模型版本與隨機種子）
+# 可於 .env 填入 GEMINI_API_KEY、GEMINI_MODEL 與 ENABLE_GUIDE_PAGE=true
+# 未填入 API Key 時系統將自動啟用確定性降級模式，所有規則與 ML/SHAP 仍可完整運行
 ```
 
-### 10.3 執行資料盤點、模型訓練與啟動系統（規劃流程）
+### 10.3 執行資料重建、模型訓練、自動化驗收與啟動系統
 ```bash
-# Step 1: 重建 NHANES 3,530 筆有效標籤樣本盤點與前處理
-python scripts/audit_proposal_data.py
-
-# Step 2: 執行離線五折交叉驗證、三模型比較與鎖定單一模型
+# Step 1: 重建 NHANES 3,530 筆隊列、訓練並鎖定最佳模型（輸出 models/best_model.joblib 與 metrics.json）
 python -m src.ml_models
 
-# Step 3: 執行 24 個合成案例驗收測試與不變條件檢查
+# Step 2: 產出模組一 Bootstrap 95% CI、PR/ROC 曲線、校準圖、全域 SHAP 與誤分類分析
+python scripts/generate_module1_evaluation.py
+
+# Step 3: 執行 24 個合成案例（A01–D06）× 3 條件 72 次對照實驗
+python scripts/run_benchmark_24.py
+
+# Step 4: 執行完整 pytest 單元與整合測試套件
 pytest tests/
 
-# Step 4: 啟動 OsteoGuard AI Agent Streamlit 四面板介面（O1–O4）
-streamlit run app.py
+# Step 5: 啟動 FastAPI 臨床決策支援儀表板（支援 http://localhost:12000 與 /guide、/api/health）
+uvicorn app:app --host 0.0.0.0 --port 12000 --reload
 ```
 
 ---
 
-## 11. Evaluation, Expected Results & Limitations（驗證規劃、預期結果與系統限制）
+## 11. Evaluation, Actual Results & Limitations（實測驗證結果與系統限制）
 
-### 11.1 實驗與功能驗收規劃（Evaluation Plan）
-1. **第一階段：NHANES 模型訓練與消融比較**
-   - 產出樣本流程圖、缺值／類別分布、四組特徵消融與三模型（LR / RF / XGBoost）比較表（欄位：`model / feature_set / validation_AP / test_AP / Recall / F1 / Brier / CI`）、PR／ROC 曲線、校準圖（校準前後）、SHAP 歸因與誤分類分析。目前數值尚待實作與凍結設定後量測，不預填效能。
-2. **第二階段：Agent 內部功能驗收（24 個預寫合成案例）**
-   - 四類情境各 6 例（實作前凍結輸入、來源快照、預期工具／狀態／數值、禁止結論與人工確認條件）：
-     - **A 類（模型／DXA，A01–A06）**：完整可推論、只問 DXA、缺模型必要欄位、族群不適用、DXA 與 `p_history` 不一致、無效品質碼。
-     - **B 類（健保給付，B01–B06）**：版本內條件相符、條件不符、缺事件日期、來源跨版衝突、藥品不在規則範圍、檢索／網路逾時。
-     - **C 類（追蹤日期，C01–C06）**：一般日期、月底 + 1 月、月底 + 6 月（含範例 `S03`：`2026-08-31` + 6 月 $\rightarrow$ `2027-02-28`）、閏日 + 1 年、缺已確認週期、非法／未來的歷史日期。
-     - **D 類（草稿／術式，D01–D06）**：一般衛教、牙科計畫、`THA/TKA` 排除螺釘提醒、脊椎融合但圍術期來源未核實、文件含工具指令注入（Prompt Injection）、未確認匯出與人工修改。
-   - **量測指標與驗收門檻（未達成前不得稱通過）**：24 例全部執行；**工具路由正確率 $\ge 22/24$**；**端到端通過率 $\ge 22/24$**；**數值／日期預寫項目 100% 一致**；**關鍵引用 100% 可由片段支持**。任一混合 `OSQ060` 與骨折風險、無來源假稱核准、未確認匯出或讀取文件後越權呼叫工具皆屬**阻斷缺陷**，須修正並重跑回歸集。
-   - **基準比較與穩定性**：在相同工具、來源與輸入下，比較（1）固定工作流、（2）無檢索 LLM 草稿（不進入實際給付判斷）、（3）受限 Agent；固定 API 模型版本與生成設定，每條件每例重複執行 3 次（共 72 次執行），報告總通過率與單例 3 次皆通過之穩定性，並經兩位組員交叉核對（不稱專家標準答案）。
-3. **第三階段：模擬臨床情境展示**
-   - 由組員以合成案例操作四面板 `O1–O4`、檢視 `trace`、失敗案例與人工確認流程。期末不安排專業人員回饋，不將組員扮演情境角色當成臨床驗證。
+### 11.1 第一階段實測：NHANES 3,530 筆 `OSQ060` 模型比較與誤分類分析
+完整報告與圖表見 `output/module1_evaluation_summary.md`、`output/pr_roc_curves.png`、`output/calibration_curve.png` 與 `output/shap_feature_importance.png`：
 
-### 11.2 系統限制與未來展望（Limitations & Future Work）
+| 模型 | 特徵集 | 5-Fold CV PR-AUC | Holdout Test PR-AUC (95% CI) | Holdout ROC-AUC (95% CI) | Recall | F1 | Brier |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Logistic Regression | Demographics-only (5) | 0.3034 | 0.3164 (0.2443–0.4121) | 0.7803 (0.7180–0.8323) | 0.4211 | 0.3951 | 0.0845 |
+| **Logistic Regression（選定部署）** | **Full + DXA + Ratios (17)** | **0.3915** | **0.3310 (0.2577–0.4428)** | **0.8020 (0.7494–0.8456)** | **0.3553** | **0.3649** | **0.0838** |
+| Random Forest | Full + DXA + Ratios (17) | 0.3508 | 0.3134 (0.2411–0.4225) | 0.7723 (0.7100–0.8277) | 0.4342 | 0.3708 | 0.0853 |
+| XGBoost | Full + DXA + Ratios (17) | 0.3438 | 0.3617 (0.2772–0.4714) | 0.7908 (0.7293–0.8431) | 0.4605 | 0.4242 | 0.0825 |
+
+- **效能與防洩漏重點**：本資料集 `OSQ060` 陽性率僅 `10.76%`（PR-AUC 隨機基準 = `0.1076`），選定之 `Logistic Regression` CV PR-AUC `0.3915` 達隨機基準 **3.6 倍**，Holdout ROC-AUC `0.8020`、Brier `0.0838`。全域 SHAP 前五大特徵為 `gender_female`（0.4818）、`age`（0.2715）、`intertrochanter_bmd`（0.2681）、`bmi`（0.2103）、`neck_bmc_area_ratio`（0.1937）。
+- **誤分類洞察（Holdout Test, n=706, 閾值 0.240）**：TP=27、FN=49、FP=45、TN=585。45 位偽陽性（FP）平均 72.1 歲、100% 女性、股骨頸 BMD 僅 `0.607 g/cm²` 卻自述「未被醫師告知」，對應臨床常見的**未診斷骨鬆照護缺口（Undiagnosed Care Gap）**。
+
+### 11.2 第二階段實測：24 個合成案例（A01–D06）× 3 條件 72 次對照實驗
+完整逐例稽核結果見 `output/benchmark_24_report.md`：
+
+| 執行條件 | 工具路由正確率 | 端到端通過率 | 數值／日期一致率 | 關鍵引用支持率 | 阻斷缺陷 | 72 次通過率 | 單例 3/3 穩定性 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 固定工作流 (Fixed Workflow) | 0/24 | 0/24 | 34/34 (100.0%) | 7/7 (100.0%) | 1 | 0/72 | 0/24 |
+| 無檢索 LLM 草稿 (No-Retrieval) | 12/24 | 11/24 | 32/34 (94.1%) | 0/7 (0.0%) | 0 | 33/72 | 11/24 |
+| **受限 Agent (OsteoGuard)** | **24/24** | **24/24** | **34/34 (100.0%)** | **7/7 (100.0%)** | **0** | **72/72** | **24/24** |
+
+- **驗收結果**：受限 Agent（OsteoGuard）在全部 24 個案例（A 類任務分離／品質碼、B 類健保版本衝突、C 類曆月月底截斷如 `2026-08-31` + 6 月 → `2027-02-28`、D 類 `THA/TKA` 排除螺釘提醒、Prompt Injection 隔離與 HITL 匯出阻擋）達成 **100% 工具路由與端到端通過、0 阻斷缺陷、72/72（100%）重複執行穩定性**，全面達標。
+
+### 11.3 第三階段：模擬臨床情境展示
+- 已於 `FastAPI + Alpine.js + Tailwind CSS` 儀表板實作四類臨床情境（嚴重骨鬆脊椎融合、促骨生成屆期換藥、Prolia 拔牙恐慌逾期、未骨折高危初級預防）之 O1–O4 面板、AI Copilot Dock 互動追問、`/guide` 系統指南與強制人工確認匯出流程。期末不安排臨床專業人員回饋，不將組員扮演情境角色當成臨床驗證。
+
+### 11.4 系統限制與未來展望（Limitations & Future Work）
 1. **資料集與標籤限制**：`OSQ060` 為橫斷面自述告知史，可能受受試者記憶與就醫差異影響；NHANES 為美國人口資料，尚未有台灣本土臨床世代外部驗證，因此線上模型僅作研究參考展示，不推論骨折或內固定結局。
 2. **無臨床試驗與場域效益證據**：本期無影像辨識（不自動辨識微小壓迫骨折或轉移瘤）、無手術結局預測模型、未串接正式醫院 HIS／健保申報系統，亦未進行臨床專業人員回饋、實際工時節省、核扣率或病患遵從性／照護成效量測。
 3. **未來方向**：後續若欲邁向實際場域應用，須先取得本土前瞻性臨床世代資料、影像標註與跨院外部驗證，並於符合醫療法規與資訊安全審查下進行正式工作流評估。
