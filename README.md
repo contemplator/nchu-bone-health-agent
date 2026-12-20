@@ -6,6 +6,18 @@
 
 ---
 
+## 🚀 線上展示（Live Demo）
+
+- **線上儀表板（Live Demo）**：[https://osteoguard.hung.services/](https://osteoguard.hung.services/)（[系統指南與方法學導覽 `/guide`](https://osteoguard.hung.services/guide)）
+- **展示影片（10 分鐘完整介紹）**：[YouTube Demo Video](https://youtu.be/cRGJwZH00fE)
+- **備註**：線上站台已串接 Gemini API，惟受 API 展示額度限制，若額度用盡將自動切換至**確定性降級模式**（仍完整保留 NHANES 模型推論、SHAP 歸因、WHO/ISCD 判讀、健保第 5.6 節規則引擎與版本化 RAG 引用）。
+
+[![OsteoGuard AI Agent Live Demo 介面截圖](./docs/images/live_demo_dashboard.png)](https://osteoguard.hung.services/)
+
+*圖：OsteoGuard AI CDSS 線上儀表板（左：臨床病例與 DXA 數據輸入；中：O1–O4 結構化評估面板與圍術期警訊；右：非阻塞式 AI Copilot Dock 與情境快捷提問膠囊）。*
+
+---
+
 ## 📌 快速導覽（Documentation Navigation）
 
 本儲存庫包含專題提案、工程架構規格、實測報告與期末簡報等核心文件：
