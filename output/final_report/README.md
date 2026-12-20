@@ -15,7 +15,7 @@
 - OsteoGuard_AI_Agent_20261220.pptx
 
 # 5. Report: 專案解析 (DIC3)+ Infograph (資訊圖表)
-- (第七組) 骨質疏鬆 AI 資訊圖表 20261220.jpg
+- Designer.png
 
 # 6. 對話開發 log 匯出
 - 對話開發 log.zip
